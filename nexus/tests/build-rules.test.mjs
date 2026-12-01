@@ -18,11 +18,16 @@ const moduleBegin=source.indexOf('ifeq ($(module),xgameruntime)');
 const moduleEnd=source.indexOf('\nendif',moduleBegin);
 assert.ok(moduleBegin>=0&&moduleEnd>moduleBegin);
 const modules=source.slice(moduleBegin,moduleEnd+'\nendif'.length);
+const scriptName='nexus-text-entry.py';
+const scriptBytes=Buffer.from('# inert fixture\r\npass');
+const abis=[['i386-windows',0x14c],['x86_64-windows',0x8664]];
 function fixture(barrier){
     const dir=fs.mkdtempSync(path.join(os.tmpdir(),'nexus-proton-rules-'));
     const src=path.join(dir,'source/wine/dlls/xgameruntime');
     const obj=path.join(dir,'obj');fs.mkdirSync(src,{recursive:true});fs.mkdirSync(obj);
     fs.writeFileSync(path.join(src,'fixture.cpp'),'extern "C" __declspec(dllexport) int fixture_value() { return 42; }\n');
+    fs.writeFileSync(path.join(src,'host.cpp'),'int main() { return 0; }\n');
+    fs.writeFileSync(path.join(src,scriptName),scriptBytes);
     fs.writeFileSync(path.join(src,'CMakeLists.txt'),`cmake_minimum_required(VERSION 3.20)
 if(NOT EXISTS "\${WIDL}" OR NOT EXISTS "\${NEXUS_WINEBUILD}")
   message(FATAL_ERROR "Wine host tools were not completed before configure")
@@ -34,7 +39,10 @@ endif()
 file(APPEND "${dir}/configure.log" "\${CMAKE_INSTALL_LIBDIR}\\n")
 add_library(xgameruntime SHARED fixture.cpp)
 set_target_properties(xgameruntime PROPERTIES PREFIX "")
-install(TARGETS xgameruntime RUNTIME DESTINATION \${CMAKE_INSTALL_LIBDIR})
+add_executable(nexus-text-entry-host host.cpp)
+install(TARGETS xgameruntime nexus-text-entry-host RUNTIME DESTINATION \${CMAKE_INSTALL_LIBDIR})
+install(FILES ${scriptName} DESTINATION \${CMAKE_INSTALL_LIBDIR}
+        PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ)
 `);
     for(const [abi,cpu]of [['win32','i686'],['win64','x86_64']])fs.writeFileSync(path.join(src,abi+'-target.cmake'),`set(CMAKE_SYSTEM_NAME Windows)\nset(CMAKE_CXX_COMPILER ${cpu}-w64-mingw32-g++)\n`);
     let block=rules;
@@ -48,6 +56,7 @@ DST_LIBDIR := ${dir}/dist/lib
 HOST_ARCH := x86_64
 ARCHS := i386-windows x86_64-windows
 J := 4
+CFLAGS := -g
 OBJCOPY := x86_64-w64-mingw32-objcopy
 WINE_SRC := ${dir}/source/wine
 WINE_x86_64_OBJ := ${obj}/host
@@ -78,18 +87,38 @@ test('the actual parallel CMake rules require the Wine host-tool barrier',()=>{
         assert.equal(fs.existsSync(invoked),false,'Missing host tools must not invoke the compiler');
     }finally{fs.rmSync(dir,{recursive:true});}
 });
-test('module preflight and default prefix use the same two-ABI CMake install',()=>{
+for(const unstripped of [false,true])test(`module preflight and default prefix package both ABIs (${unstripped?'split debug':'release'})`,()=>{
     const dir=fixture(true);
     try{
+        const sentinel=path.join(dir,'sentinel');
+        fs.writeFileSync(sentinel,'do not overwrite');
+        for(const [abi]of abis){
+            const dist=path.join(dir,'dist/lib/wine',abi);
+            fs.mkdirSync(dist,{recursive:true});
+            fs.symlinkSync(sentinel,path.join(dist,scriptName));
+            fs.writeFileSync(path.join(dist,scriptName+'.debug'),'stale');
+        }
         for(const target of ['module','default_pfx']){
-            const result=spawnSync('make',['-j4','module=xgameruntime',target],{cwd:dir,encoding:'utf8',timeout:60000});
+            const result=spawnSync('make',['-j4','module=xgameruntime',`UNSTRIPPED_BUILD=${unstripped?'1':''}`,target],{cwd:dir,encoding:'utf8',timeout:60000});
             assert.equal(result.status,0,result.stdout+result.stderr);
         }
         const lines=fs.readFileSync(path.join(dir,'configure.log'),'utf8').trim().split('\n').sort();
         assert.deepEqual(lines,['lib/wine/i386-windows','lib/wine/x86_64-windows']);
-        for(const [pe,machine]of [['i386-windows',0x14c],['x86_64-windows',0x8664]]){
-            const bytes=fs.readFileSync(path.join(dir,'dist/lib/wine',pe,'xgameruntime.dll'));
-            assert.equal(bytes.readUInt16LE(bytes.readUInt32LE(0x3c)+4),machine);
+        assert.equal(fs.readFileSync(sentinel,'utf8'),'do not overwrite');
+        for(const [abi,machine]of abis){
+            const dist=path.join(dir,'dist/lib/wine',abi);
+            const staged=path.join(dir,'obj','dst-xgameruntime-'+abi.split('-')[0],'lib/wine',abi);
+            const script=path.join(dist,scriptName), stat=fs.lstatSync(script);
+            assert.ok(stat.isFile());
+            assert.deepEqual(fs.readFileSync(script),scriptBytes);
+            assert.equal(stat.mode & 0o777,fs.statSync(path.join(staged,scriptName)).mode & 0o777);
+            assert.equal(fs.existsSync(script+'.debug'),false);
+            for(const pe of ['xgameruntime.dll','nexus-text-entry-host.exe']){
+                const distPe=path.join(dist,pe),bytes=fs.readFileSync(distPe);
+                assert.equal(bytes.readUInt16LE(bytes.readUInt32LE(0x3c)+4),machine);
+                assert.notDeepEqual(bytes,fs.readFileSync(path.join(staged,pe)));
+                assert.equal(fs.existsSync(distPe+'.debug'),unstripped);
+            }
         }
     }finally{fs.rmSync(dir,{recursive:true});}
 });
