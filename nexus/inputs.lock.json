@@ -7,7 +7,7 @@
   "sdkArm64": "registry.gitlab.steamos.cloud/proton/steamrt4/sdk/arm64-llvm@sha256:3a8199ffdd54c51f47e1b0d059e6fe583745214043f1f8c2e2e18377e72a3776",
   "upstream": {
     "proton": "7a94df49e4695fc101fd47d614166e69c43d9669",
-    "wine": "6c6dc012768b6b4f060b99700251c97c19bcaf7e",
+    "wine": "0090c6aeeac23fd1de1b4e2b9d97ebcee90f6e5b",
     "xgameruntime": "85eed121e58a6acea4192461e2b72f6714f4aae2"
   },
   "modules": {
@@ -53,7 +53,7 @@
     "cachyosProton": "26827b131c93a1ef9e29f27e0260f1051fccbff5",
     "cachyosWine": "cd14106e4fc0f96006005b07985e49cc1517e9c0",
     "nexusProton": "a22a5197cc680f38eb8db222f78004cd98a884af",
-    "wine": "6c6dc012768b6b4f060b99700251c97c19bcaf7e",
+    "wine": "0090c6aeeac23fd1de1b4e2b9d97ebcee90f6e5b",
     "xgameruntime": "85eed121e58a6acea4192461e2b72f6714f4aae2",
     "architectures": [
       "x86_64"
