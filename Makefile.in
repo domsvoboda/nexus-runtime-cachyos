@@ -1544,6 +1544,9 @@ ifeq ($(TARGET_ARCH),arm64)
 XGAMERUNTIME_CFLAGS = -D_WIN32_WINNT=0x0A00
 endif
 
+# CMake installs this data file beside the PE binaries for each Windows ABI.
+XGAMERUNTIME_DIST_DATA_FILES = nexus-text-entry.py
+
 $(eval $(call rules-source,xgameruntime,$(SRCDIR)/wine/dlls/xgameruntime))
 $(eval $(call rules-cmake,xgameruntime,i386,windows))
 $(eval $(call rules-cmake,xgameruntime,x86_64,windows))
