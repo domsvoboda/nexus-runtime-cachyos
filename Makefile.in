@@ -1934,6 +1934,8 @@ ifeq ($(TARGET_ARCH),arm64)
 else
 	ln -s ../wine/mono/wine-mono/lib/x86_64/SDL3.dll $(DIST_XALIA_DIR)/SDL3.dll
 endif
+	# ZIP modes can grant write access to other users; keep the installed payload private to its owner.
+	find "$(DIST_XALIA_DIR)" \( -type f -o -type d \) -perm /022 -exec chmod go-w -- {} +
 	touch $@
 
 all-dist: $(DIST_XALIA)
