@@ -75,6 +75,44 @@ $(OBJ)/.wine-x86_64-tools:
     fs.writeFileSync(path.join(dir,'Makefile'),content);
     return dir;
 }
+test('Xalia distribution strips imported write bits without following symlinks',()=>{
+    const dir=fs.mkdtempSync(path.join(os.tmpdir(),'nexus-xalia-rules-'));
+    try{
+        const src=path.join(dir,'source'),obj=path.join(dir,'obj'),dist=path.join(dir,'dist');
+        const sentinel=path.join(dir,'sentinel'),archive=path.join(src,'contrib','fixture.zip');
+        fs.mkdirSync(path.dirname(archive),{recursive:true});fs.mkdirSync(obj);
+        fs.writeFileSync(sentinel,'keep');fs.chmodSync(sentinel,0o666);
+        fs.writeFileSync(path.join(src,'xalia-fixups.gudl'),'fixup\n');
+        const zip=spawnSync('python3',['-c',`import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], 'w') as archive:
+    for name, mode, value in [('main.gudl', 0o100666, 'upstream\\n'),
+                              ('SDL3.dll', 0o100666, 'SDL'),
+                              ('deps/', 0o40777, ''),
+                              ('deps/library.dll', 0o100666, 'library'),
+                              ('xalia.exe', 0o100777, 'executable'),
+                              ('linked', 0o120777, sys.argv[2])]:
+        entry = zipfile.ZipInfo(name)
+        entry.create_system = 3
+        entry.external_attr = mode << 16
+        archive.writestr(entry, value)
+`,archive,sentinel],{encoding:'utf8'});
+        assert.equal(zip.status,0,zip.stderr);
+        const start=source.indexOf('XALIA_VER :='),end=source.indexOf('\nall-dist: $(DIST_XALIA)',start);
+        assert.ok(start>=0&&end>start);
+        fs.writeFileSync(path.join(dir,'Makefile'),`SRC := ${src}\nOBJ := ${obj}\nDST_DIR := ${dist}\nTARGET_ARCH := x86_64\n${source.slice(start,end)}\nxalia: $(DIST_XALIA)\n`);
+        const digest=spawnSync('sha256sum',[archive],{encoding:'utf8'});
+        assert.equal(digest.status,0,digest.stderr);
+        const make=spawnSync('bash',['-c','umask 000; exec make "$@"','xalia-fixture','XALIA_ZIP=fixture.zip',`XALIA_ZIP_SHA256=${digest.stdout.split(' ')[0]}`,'xalia'],{cwd:dir,encoding:'utf8',timeout:30000});
+        assert.equal(make.status,0,make.stdout+make.stderr);
+        const staged=path.join(dist,'share/xalia');
+        for(const [name,mode]of [['.',0o755],['deps',0o755],['deps/library.dll',0o644],['xalia.exe',0o755],['main.gudl',0o644]])
+            assert.equal(fs.lstatSync(path.join(staged,name)).mode&0o777,mode,name);
+        assert.equal(fs.readFileSync(path.join(staged,'deps/library.dll'),'utf8'),'library');
+        assert.equal(fs.readlinkSync(path.join(staged,'linked')),sentinel);
+        assert.equal(fs.statSync(sentinel).mode&0o777,0o666);
+        assert.equal(fs.readFileSync(sentinel,'utf8'),'keep');
+    }finally{fs.rmSync(dir,{recursive:true});}
+});
 test('the actual parallel CMake rules require the Wine host-tool barrier',()=>{
     const dir=fixture(false);
     try{
