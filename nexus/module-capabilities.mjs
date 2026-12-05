@@ -3,7 +3,8 @@
 // a launcher preference. Older modules need not have this optional manifest.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-const known = new Set(['xuser-offline-identity-v2', 'xgame-invitations-v1']);
+export const cloudSaveDisable = 'cloud-save-disable-v1';
+const known = new Set(['xuser-offline-identity-v2', 'xgame-invitations-v1', cloudSaveDisable]);
 export async function moduleCapabilities(directory) {
   let bytes;
   try { bytes = await fs.readFile(path.join(directory, 'nexus-capabilities.json')); }
@@ -15,4 +16,14 @@ export async function moduleCapabilities(directory) {
       value.features.some(feature => !known.has(feature)) || new Set(value.features).size !== value.features.length)
     throw Error('Unsupported C++ capability manifest');
   return [...value.features];
+}
+
+export async function assertCloudSaveLoaders(files) {
+  // Prevent a new SDK pin alone from advertising a policy that older Wine
+  // can bypass. Native validation separately exercises the real load order.
+  const marker = 'Nexus cloud-save opt-out: packaged XGameRuntime required';
+  for (const arch of ['x86_64', 'i386']) {
+    const loader = await fs.readFile(path.join(files, `lib/wine/${arch}-unix/ntdll.so`));
+    if (!loader.includes(marker)) throw Error(`Missing Cloud Save loader guard: ${arch}`);
+  }
 }
