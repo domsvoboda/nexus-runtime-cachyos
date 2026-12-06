@@ -13,6 +13,7 @@ import {requireShaderVersion} from './shader-version.mjs';
 import {targetArgument} from './target.mjs';
 import {llvmMingwPin} from './llvm-mingw.mjs';
 import {prepareFexSource,verifyPreparedFex} from './fex-source.mjs';
+import {prepareVkd3dAllocator,verifyPreparedVkd3dAllocator} from './vkd3d-allocator-source.mjs';
 import {nvmlPreflightRequired} from './nvml-preflight.mjs';
 import {collectRuntimeDependencySources} from './runtime-dependency-sources.mjs';
 import {CACHYOS_FAMILY,verifyLocalFeatureMatrix} from './build-config-parity.mjs';
@@ -35,6 +36,7 @@ const verifiedAux=await verifyAuxiliary(aux,inputs,target),auxiliary=verifiedAux
 if(target.name==='arm64'&&llvmMingwPin().sha256!==auxiliary.toolchain.sha256)throw Error('Auxiliary toolchain differs from the workflow pin');
 const engine=sdkContainerOption(process.env.NEXUS_CONTAINER_ENGINE).split('=')[1],jobs=sdkBuildJobs(process.env.NEXUS_BUILD_JOBS??availableParallelism());
 const source=repository,wine=path.join(source,'wine'),shader=path.join(source,'vkd3d'),fex=path.join(source,'FEX');
+const vkd3dProton=path.join(source,'vkd3d-proton');
 const stateFile=path.join(work,'prepared.json'),build=path.join(work,'sdk-build');
 let graph,name,epoch,xml2SourceState;
 const xml2Lock=path.join(wine,'dlls/xgameruntime/cmake/xml2.lock.json');
@@ -50,6 +52,7 @@ if(!resume){
   run('git',['apply','--check',path.join(project,inputs.shader.file)],shader);
   run('git',['apply',path.join(project,inputs.shader.file)],shader);
   await prepareFexSource(fex,inputs.fex);
+  await prepareVkd3dAllocator(vkd3dProton,inputs.vkd3dAllocator);
   await fs.mkdir(path.join(wine,'include/nghttp2'));
   for(const header of Object.keys(auxiliary.headers))await fs.copyFile(path.join(aux,'components/nghttp2',header),path.join(wine,'include/nghttp2',header),fs.constants.COPYFILE_EXCL);
   await fs.mkdir(build);
@@ -66,8 +69,8 @@ if(!resume){
   if(inputs.xml2Source){xml2SourceState=await verifyXml2Source(work,inputs.xml2Source,xml2Lock);if(JSON.stringify(state.xml2Source)!==JSON.stringify(xml2SourceState))throw Error('Prepared XML source changed');}
   verifyPreparedSdkConfiguration(await fs.readFile(path.join(build,'Makefile'),'utf8'),{source,name,sdk,engine,arch:target.name,variant:inputs.variant?.family},state.sdkConfiguration);
 }
-// Reject edits even on resume. Only the exact checksum-verified shader/FEX
-// patches and nghttp2 headers may differ from the pinned source graph.
+// Reject edits even on resume. Only the exact checksum-verified patches
+// and nghttp2 headers may differ from the pinned source graph.
 for(const [directory,expected]of [[source,graph.proton],[wine,graph.wine],[path.join(wine,'dlls/xgameruntime'),graph.xgameruntime]]){
   if(run('git',['rev-parse','HEAD'],directory,{capture:true}).trim()!==expected||run('git',['diff','--ignore-submodules=all','HEAD'],directory,{capture:true}).trim())throw Error('Prepared fork source changed');
 }
@@ -77,9 +80,10 @@ for(const entry of graph.submodules){
   if(!match)throw Error('Malformed prepared source graph');
   const directory=path.join(source,match[2]);
   if(run('git',['rev-parse','HEAD'],directory,{capture:true}).trim()!==match[1])throw Error('Prepared dependency checkout changed: '+match[2]);
-  if(!['vkd3d','FEX'].includes(match[2])&&run('git',['diff','--ignore-submodules=all','HEAD'],directory,{capture:true}).trim())throw Error('Prepared dependency source changed: '+match[2]);
+  if(!['vkd3d','vkd3d-proton','FEX'].includes(match[2])&&run('git',['diff','--ignore-submodules=all','HEAD'],directory,{capture:true}).trim())throw Error('Prepared dependency source changed: '+match[2]);
 }
 await verifyPreparedFex(fex,inputs.fex);
+await verifyPreparedVkd3dAllocator(vkd3dProton,inputs.vkd3dAllocator);
 const changed=run('git',['diff','--name-only','HEAD'],shader,{capture:true}).trim().split('\n').filter(Boolean).sort();
 if(changed.join(',')!==Object.keys(inputs.shader.expectedSources).sort().join(','))throw Error('Unexpected shader changes');
 for(const [file,expected]of Object.entries(inputs.shader.expectedSources))if(sha256(await fs.readFile(path.join(shader,file)))!==expected)throw Error('Shader source checksum mismatch');

@@ -13,6 +13,11 @@ test('source tools never inherit account, prefix or title configuration',()=>{
     const env=sourceEnvironment({PATH:'/usr/bin',CCACHE_DIR:'/cache',WINEPREFIX:'/real',WINEDLLPATH:'/old',XUSER_ACCOUNT:'private',XGAMERUNTIME_ACCOUNT:'private',XODUS_TOKEN:'private',NEXUS_PROFILE:'private',STEAM_COMPAT_DATA_PATH:'/real',SteamAppId:'123',LD_PRELOAD:'/foreign'});
     assert.deepEqual(env,{PATH:'/usr/bin',CCACHE_DIR:'/cache',GIT_TERMINAL_PROMPT:'0'});
 });
+test('allocator compatibility patch is bound to the exact graphics pin and files',()=>{
+    for(const mutate of [x=>delete x.vkd3dAllocator,x=>x.vkd3dAllocator.commit='0'.repeat(40),x=>x.vkd3dAllocator.file='../private.patch',x=>delete x.vkd3dAllocator.originalSources['libs/vkd3d/command.c'],x=>x.vkd3dAllocator.expectedSources['extra.c']='0'.repeat(64)]){
+        const copy=structuredClone(inputs);mutate(copy);assert.throws(()=>validateInputs(copy),/vkd3d-proton allocator/);
+    }
+});
 test('CachyOS variant pins its actual source graph and supported architecture',()=>{
     assert.equal(inputs.variant.family,'nexus-cachyos');
     for(const mutate of [x=>x.variant.wine='main',x=>x.variant.sourceRepository='other/runtime',x=>x.variant.wineRepository='CachyOS/wine-cachyos',x=>x.variant.architectures.push('arm64'),x=>x.variant.prefixSchema=2,x=>x.variant.xgameruntime='latest']){
