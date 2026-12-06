@@ -15,6 +15,19 @@
     "vkd3d": "fed0c3418f815b0bc07533f6fc6f4aa06e8712c3",
     "vkd3d-proton": "0bb64c56c8f0dcc11ecc0f6c56e00e4f7bd8d506"
   },
+  "vkd3dAllocator": {
+    "commit": "0bb64c56c8f0dcc11ecc0f6c56e00e4f7bd8d506",
+    "file": "patches/vkd3d-proton-retro-allocator.patch",
+    "sha256": "c8a88a390381a95d48e06fe450bab940fa813b887ba9b4953b1bbd76d15937ae",
+    "originalSources": {
+      "libs/vkd3d/command.c": "45829650b34e6cfa5b2ecb4452f429d6489d70951ee6287d358ea5888a7417cb",
+      "libs/vkd3d/vkd3d_private.h": "8337d266101cf73498183ecaab397b65dba6242f66a81bee48687a49ee03c807"
+    },
+    "expectedSources": {
+      "libs/vkd3d/command.c": "d01ce8743521026932ea9bf7bef06ed6861835000343e915b6ad400425afb664",
+      "libs/vkd3d/vkd3d_private.h": "f524354b4df5c824e293ff2f339d2e9f19b0b6ace73a461e739a175c85250850"
+    }
+  },
   "nghttp2": {
     "url": "https://github.com/nghttp2/nghttp2.git",
     "commit": "85e300c79fb6dbcfa9c1013215c8710c1c2cd3d2",
@@ -40,7 +53,8 @@
   "compatibilitySources": {
     "runtime-compat/wine-launcher.c": "cf499d9d7ed65c68a1e069cb5f5f00b7c3d8c9474be60003c7f8e4b03ba9803c",
     "runtime-compat/playfab-session.h": "a7bf5c391f58314439925e4095c31b6e93776609c0563a5df0198012799b80e3",
-    "runtime-compat/playfab-session.c": "dc312d92a176417ce804512bd57bd3da2ae908c005d911bcc974fa1b8b6f0870",
+    "runtime-compat/playfab-session.c": "880ca84816027849eaac759242728c02222b578231879f9488460f5da06102f9",
+    "runtime-compat/nexus-cloud-saves.py": "3c461b2cd7c34f8bbeb7b3bd5d9d0dc0aa7aae2b9cf78af2339849175adf5954",
     "runtime-compat/playfab-save-folder.def": "a6f34058988f103cda4ae4f8774683a3ccbdf146fcc54af750b12335fc08cf8a",
     "runtime-compat/playfab-save-folder.c": "fa63ceff1c77e2a1cdac5daae134ad46c29a20bf889208b5d73cfa808d53d56f",
     "runtime-compat/gaming-services-version.c": "3410efcc5c862085684323034b41131ce1bc6d44c36fb013ecc4b9dc197dd128",
@@ -53,7 +67,7 @@
     "cachyosProton": "26827b131c93a1ef9e29f27e0260f1051fccbff5",
     "cachyosWine": "cd14106e4fc0f96006005b07985e49cc1517e9c0",
     "nexusProton": "a22a5197cc680f38eb8db222f78004cd98a884af",
-    "wine": "58d8daae063f41e9e0858b13a2c0a1244ed7041c",
+    "wine": "0fc499deabc6bc00e3abaaefc93c4a29563663c6",
     "xgameruntime": "c3155f9ce5c114f3abb432aba6fbbc8c051d1a13",
     "architectures": [
       "x86_64"

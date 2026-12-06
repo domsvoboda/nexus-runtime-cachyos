@@ -20,6 +20,7 @@ export function run(command,args,cwd,{capture=false,input,timeout=30*60*1000,env
 }
 const hash40=value=>typeof value==='string'&&/^[a-f0-9]{40}$/.test(value);
 const hash64=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
+export const vkd3dAllocatorPaths=Object.freeze(['libs/vkd3d/command.c','libs/vkd3d/vkd3d_private.h']);
 export function validateInputs(inputs){
     if(inputs.xml2Source)validateXml2Pin(inputs.xml2Source);
     if(inputs.variant){
@@ -35,13 +36,18 @@ export function validateInputs(inputs){
     for(const name of ['proton','wine','xgameruntime'])if(!hash40(inputs.upstream?.[name]))throw Error('Unpinned upstream '+name);
     if(Object.keys(inputs.modules||{}).sort().join(',')!=='dxvk,vkd3d,vkd3d-proton')throw Error('Missing graphics source pins');
     for(const value of Object.values(inputs.modules))if(!hash40(value))throw Error('Unpinned graphics source');
+    const allocator=inputs.vkd3dAllocator;
+    if(allocator?.commit!==inputs.modules['vkd3d-proton']||allocator.file!=='patches/vkd3d-proton-retro-allocator.patch'||!hash64(allocator.sha256))throw Error('Unpinned vkd3d-proton allocator correction');
+    for(const sources of [allocator.originalSources,allocator.expectedSources]){
+        if(!sources||Object.keys(sources).sort().join(',')!==vkd3dAllocatorPaths.join(',')||!vkd3dAllocatorPaths.every(file=>hash64(sources[file])))throw Error('Invalid vkd3d-proton allocator source checksums');
+    }
     if(inputs.nghttp2?.url!=='https://github.com/nghttp2/nghttp2.git'||!hash40(inputs.nghttp2.commit)||!/^\d+\.\d+\.\d+$/.test(inputs.nghttp2.version))throw Error('Unpinned nghttp2 source');
     if(inputs.shader?.file!=='patches/wine-hlsl-state-keywords.patch'||!hash64(inputs.shader.sha256)||!/^\d+\.\d+$/.test(inputs.shader.version))throw Error('Unpinned shader integration');
     if(!inputs.shader.expectedSources||!Object.keys(inputs.shader.expectedSources).length)throw Error('Missing shader result checksums');
     for(const [name,value]of Object.entries(inputs.shader.expectedSources))if(!/^libs\/vkd3d-shader\/[a-z0-9.-]+$/.test(name)||!hash64(value))throw Error('Unsafe shader result input');
     if(inputs.fex?.file!=='patches/fex-overcommit-release-order.patch'||!hash40(inputs.fex.commit)||![inputs.fex.sha256,inputs.fex.originalSha256,inputs.fex.resultSha256].every(hash64))throw Error('Unpinned FEX source correction');
     const files=inputs.compatibilitySources;
-    if(!files||Object.keys(files).length!==7)throw Error('Missing compatibility sources');
+    if(!files||Object.keys(files).length!==8||!hash64(files['runtime-compat/nexus-cloud-saves.py']))throw Error('Missing compatibility sources');
     for(const [file,value]of Object.entries(files))if(!/^runtime-compat\/[a-z0-9.-]+$/.test(file)||!hash64(value))throw Error('Unsafe compatibility source');
     for(const value of [inputs.requiresBackendVersion,inputs.requiresLauncherVersion])if(!/^\d+\.\d+\.\d+$/.test(value))throw Error('Missing component version requirement');
 }
@@ -51,6 +57,7 @@ export async function verifyInputs(){
     for(const [file,expected]of Object.entries(inputs.compatibilitySources))if(sha256(await fs.readFile(path.join(project,file)))!==expected)throw Error('Compatibility source mismatch: '+file);
     if(sha256(await fs.readFile(path.join(project,inputs.shader.file)))!==inputs.shader.sha256)throw Error('Shader patch mismatch');
     if(sha256(await fs.readFile(path.join(project,inputs.fex.file)))!==inputs.fex.sha256)throw Error('FEX patch mismatch');
+    if(sha256(await fs.readFile(path.join(project,inputs.vkd3dAllocator.file)))!==inputs.vkd3dAllocator.sha256)throw Error('vkd3d-proton allocator patch mismatch');
     return {inputs};
 }
 function git(cwd,args){return run('git',args,cwd,{capture:true}).trim();}
