@@ -17,10 +17,16 @@ export async function buildCompatibility(output) {
   await fs.writeFile(path.join(output, 'pgs-exports.h'),
     `#define PGS_EXPORT_COUNT ${names.length}\nstatic const char *const pgs_exports[] = {\n` +
     names.map(item => `  "${item[1]}"`).join(',\n') + '\n};\n');
+  const cloudUi = await fs.readFile(path.join(source, 'nexus-cloud-saves.py'));
+  const lines = [];
+  for (let i = 0; i < cloudUi.length; i += 32) lines.push('  ' + [...cloudUi.subarray(i, i + 32)].join(',') + ',');
+  await fs.writeFile(path.join(output, 'pgs-cloud-ui.h'),
+    'static const char nexus_cloud_ui_script[] = {\n' + lines.join('\n') + '\n  0\n};\n');
   const env = { ...process.env };
   for (const key of ['LD_LIBRARY_PATH', 'LD_PRELOAD', 'CPATH', 'LIBRARY_PATH']) delete env[key];
   const run = (command, args) => execFileSync(command, args, { env, stdio: 'inherit' });
   run('x86_64-w64-mingw32-gcc', [...windowsTarget, '-shared', '-O2', '-Wall', '-Wextra', '-Werror',
+    '-DNEXUS_PGS_NATIVE_UI', '-I', output,
     '-Wl,--no-insert-timestamp', '-o', path.join(output, 'PlayFabGameSave.dll'),
     path.join(source, 'playfab-save-folder.c'), path.join(source, 'playfab-session.c'),
     path.join(source, 'playfab-save-folder.def')]);

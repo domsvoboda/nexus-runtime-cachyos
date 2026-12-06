@@ -53,7 +53,8 @@
   "compatibilitySources": {
     "runtime-compat/wine-launcher.c": "cf499d9d7ed65c68a1e069cb5f5f00b7c3d8c9474be60003c7f8e4b03ba9803c",
     "runtime-compat/playfab-session.h": "a7bf5c391f58314439925e4095c31b6e93776609c0563a5df0198012799b80e3",
-    "runtime-compat/playfab-session.c": "dc312d92a176417ce804512bd57bd3da2ae908c005d911bcc974fa1b8b6f0870",
+    "runtime-compat/playfab-session.c": "880ca84816027849eaac759242728c02222b578231879f9488460f5da06102f9",
+    "runtime-compat/nexus-cloud-saves.py": "3c461b2cd7c34f8bbeb7b3bd5d9d0dc0aa7aae2b9cf78af2339849175adf5954",
     "runtime-compat/playfab-save-folder.def": "a6f34058988f103cda4ae4f8774683a3ccbdf146fcc54af750b12335fc08cf8a",
     "runtime-compat/playfab-save-folder.c": "fa63ceff1c77e2a1cdac5daae134ad46c29a20bf889208b5d73cfa808d53d56f",
     "runtime-compat/gaming-services-version.c": "3410efcc5c862085684323034b41131ce1bc6d44c36fb013ecc4b9dc197dd128",
