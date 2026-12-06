@@ -1,0 +1,116 @@
+Retain the command allocator when a title releases it during recording.
+
+Based on the reproduction and allocator-lifetime approach from atangananica (nexus-runtime-recipes#14).
+
+diff --git a/libs/vkd3d/command.c b/libs/vkd3d/command.c
+index 8a632d2..0163ff8 100644
+--- a/libs/vkd3d/command.c
++++ b/libs/vkd3d/command.c
+@@ -2527,6 +2527,7 @@ static HRESULT d3d12_command_allocator_reset_command_pool(
+     if (!pool->vk_command_pool)
+         return S_OK;
+ 
++    TRACE("Recycling %zu command buffers from the completed command pool.\n", pool->pending.command_buffer_count);
+     /* Just keep reusing the command buffers without allocate/free pairs. */
+     vkd3d_array_reserve((void **)&pool->recycled.command_buffers, &pool->recycled.command_buffers_size,
+             pool->recycled.command_buffer_count + pool->pending.command_buffer_count,
+@@ -2882,11 +2883,11 @@ static ULONG STDMETHODCALLTYPE d3d12_command_allocator_Release(ID3D12CommandAllo
+         d3d_destruction_notifier_notify(&allocator->destruction_notifier);
+         pending = d3d12_command_allocator_dec_ref(allocator);
+ 
+-        /* If this does not go to zero, it means that there are still command lists in flight. */
++        /* Lists can hold references while recording, closed, or in flight. */
+         if (pending != 0)
+         {
+-            ERR("Released all public references, but there are still %u pending command lists "
+-                "awaiting execution from command allocator iface %p! Deferring release.\n", pending, iface);
++            WARN("Released all public references to command allocator iface %p with %u internal "
++                 "references remaining. Deferring release.\n", iface, pending);
+         }
+ 
+         d3d12_device_release(device);
+@@ -6581,7 +6582,12 @@ ULONG STDMETHODCALLTYPE d3d12_command_list_Release(d3d12_command_list_iface *ifa
+ 
+         /* When command pool is destroyed, all command buffers are implicitly freed. */
+         if (list->allocator)
++        {
+             d3d12_command_allocator_free_command_buffer(list->allocator, list);
++            d3d12_command_allocator_dec_ref(list->allocator);
++        }
++        else if (list->retains_submit_allocator)
++            d3d12_command_allocator_dec_ref(list->submit_allocator);
+ 
+ #ifdef VKD3D_ENABLE_PROFILING
+         vkd3d_timestamp_profiler_reset_command_list(list->device->timestamp_profiler, list);
+@@ -6814,7 +6820,7 @@ static HRESULT STDMETHODCALLTYPE d3d12_command_list_Close(d3d12_command_list_ifa
+ 
+     TRACE("iface %p.\n", iface);
+ 
+-    if (!list->is_recording)
++    if (!list->is_recording || !list->allocator)
+     {
+         WARN("Command list is not in the recording state.\n");
+         return E_FAIL;
+@@ -6868,6 +6874,14 @@ static HRESULT STDMETHODCALLTYPE d3d12_command_list_Close(d3d12_command_list_ifa
+         d3d12_command_allocator_free_command_buffer(list->allocator, list);
+         list->submit_allocator = list->allocator;
+         list->allocator = NULL;
++        /* Ordinarily the application keeps the allocator alive after Close.
++         * Do not retain our reference then: allocator Reset uses the internal
++         * refcount to decide whether it can recycle the command pool. Only
++         * keep it if the application has already released its public reference. */
++        list->retains_submit_allocator = !vkd3d_atomic_uint32_load_explicit(
++                &list->submit_allocator->refcount, vkd3d_memory_order_acquire);
++        if (!list->retains_submit_allocator)
++            d3d12_command_allocator_dec_ref(list->submit_allocator);
+     }
+ 
+     list->is_recording = false;
+@@ -7186,6 +7200,7 @@ static void d3d12_command_list_reset_internal_state(struct d3d12_command_list *l
+     list->wbi_batch.batch_len = 0;
+     list->query_resolve_count = 0;
+     list->submit_allocator = NULL;
++    list->retains_submit_allocator = false;
+     list->dgc_batch.draws_count = 0;
+ 
+ #ifdef VKD3D_ENABLE_PROFILING
+@@ -7216,6 +7231,7 @@ static HRESULT STDMETHODCALLTYPE d3d12_command_list_Reset(d3d12_command_list_ifa
+ {
+     struct d3d12_command_allocator *allocator_impl = d3d12_command_allocator_from_iface(allocator);
+     struct d3d12_command_list *list = impl_from_ID3D12GraphicsCommandList(iface);
++    struct d3d12_command_allocator *previous = list->retains_submit_allocator ? list->submit_allocator : NULL;
+     HRESULT hr;
+ 
+     TRACE("iface %p, allocator %p, initial_pipeline_state %p.\n",
+@@ -7233,11 +7249,19 @@ static HRESULT STDMETHODCALLTYPE d3d12_command_list_Reset(d3d12_command_list_ifa
+         return E_FAIL;
+     }
+ 
++    /* A recording list needs the allocator even if the application has
++     * released its last public reference. Keep the previous closed list's
++     * reference until replacement succeeds, including when reusing the allocator. */
++    d3d12_command_allocator_inc_ref(allocator_impl);
+     if (SUCCEEDED(hr = d3d12_command_allocator_allocate_command_buffer(allocator_impl, list)))
+     {
+         list->allocator = allocator_impl;
+         d3d12_command_list_reset_state(list, initial_pipeline_state);
++        if (previous)
++            d3d12_command_allocator_dec_ref(previous);
+     }
++    else
++        d3d12_command_allocator_dec_ref(allocator_impl);
+ 
+     return hr;
+ }
+diff --git a/libs/vkd3d/vkd3d_private.h b/libs/vkd3d/vkd3d_private.h
+index 3e71f89..eb483a5 100644
+--- a/libs/vkd3d/vkd3d_private.h
++++ b/libs/vkd3d/vkd3d_private.h
+@@ -3488,6 +3488,7 @@ struct d3d12_command_list
+     struct d3d12_command_allocator *allocator;
+     struct d3d12_command_allocator *submit_allocator;
+     struct d3d12_device *device;
++    bool retains_submit_allocator;
+ 
+     VkBuffer so_buffers[D3D12_SO_BUFFER_SLOT_COUNT];
+     VkDeviceSize so_buffer_offsets[D3D12_SO_BUFFER_SLOT_COUNT];
