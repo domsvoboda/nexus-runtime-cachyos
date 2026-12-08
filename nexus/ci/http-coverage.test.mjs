@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {hasCompleteHttpCoverage} from './http-coverage.mjs';
 
-const complete = {code: 0, timedOut: false, summary: ['CASE body-h2 status=200 protocol=1 bytes=200000', 'SUMMARY checks=127 failures=0']};
+const complete = {code: 0, timedOut: false, summary: ['CASE body-h2 status=200 protocol=1 bytes=200000', 'SUMMARY checks=130 failures=0']};
 test('current HTTP suite including fragmented reads, receive windows and large downloads satisfies both architecture gates', () => {
   assert.equal(hasCompleteHttpCoverage(complete), true);
   for (const name of ['validate-runtime.mjs', 'validate-runtime-arm64.mjs']) {
@@ -18,9 +18,10 @@ test('old coverage, incomplete output, failures and abnormal exits remain reject
     {...complete, summary: ['SUMMARY checks=121 failures=0']},
     {...complete, summary: ['SUMMARY checks=124 failures=0']},
     {...complete, summary: ['SUMMARY checks=125 failures=0']},
-    {...complete, summary: ['SUMMARY checks=127 failures=1']},
+    {...complete, summary: ['SUMMARY checks=127 failures=0']},
+    {...complete, summary: ['SUMMARY checks=130 failures=1']},
     {...complete, summary: ['FAIL fragmented-read-fill-async-h2', ...complete.summary]},
-    {...complete, summary: [...complete.summary, 'SUMMARY checks=127 failures=0']},
+    {...complete, summary: [...complete.summary, 'SUMMARY checks=130 failures=0']},
     {...complete, summary: []}, {...complete, summary: null},
     {...complete, code: 1}, {...complete, code: null},
     {...complete, timedOut: true}, {...complete, timedOut: undefined}, null
