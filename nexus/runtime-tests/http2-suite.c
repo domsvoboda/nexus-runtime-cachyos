@@ -125,9 +125,9 @@ static void compressed_response(const char *name, const WCHAR *target, BOOL disa
     BOOL ok = FALSE, saw_error = FALSE;
     if (!session) goto done;
     WinHttpSetTimeouts(session, 5000, 5000, 5000, 5000);
-    if (disable_h2) {
-        DWORD disabled = 0;
-        if (!WinHttpSetOption(session, WINHTTP_OPTION_ENABLE_HTTP_PROTOCOL, &disabled, sizeof(disabled))) goto done;
+    {
+        DWORD proto = disable_h2 ? 0 : WINHTTP_PROTOCOL_FLAG_HTTP2;
+        if (!WinHttpSetOption(session, WINHTTP_OPTION_ENABLE_HTTP_PROTOCOL, &proto, sizeof(proto))) goto done;
     }
     if (!request_option && !WinHttpSetOption(session, WINHTTP_OPTION_DECOMPRESSION, &flags, sizeof(flags))) goto done;
     connection = WinHttpConnect(session, L"localhost", port, 0);
@@ -168,12 +168,12 @@ static void reused_compressed_request(BOOL disable_h2)
 {
     HINTERNET session = WinHttpOpen(L"WinHTTP-Reuse-Test", WINHTTP_ACCESS_TYPE_NO_PROXY, NULL, NULL, 0);
     HINTERNET connection = NULL, request = NULL;
-    DWORD flags = WINHTTP_DECOMPRESSION_FLAG_GZIP, disabled = 0;
+    DWORD flags = WINHTTP_DECOMPRESSION_FLAG_GZIP, proto = disable_h2 ? 0 : WINHTTP_PROTOCOL_FLAG_HTTP2;
     BOOL ok = FALSE;
     if (!session) goto done;
     WinHttpSetTimeouts(session, 5000, 5000, 5000, 5000);
     if (!WinHttpSetOption(session, WINHTTP_OPTION_DECOMPRESSION, &flags, sizeof(flags))) goto done;
-    if (disable_h2 && !WinHttpSetOption(session, WINHTTP_OPTION_ENABLE_HTTP_PROTOCOL, &disabled, sizeof(disabled))) goto done;
+    if (!WinHttpSetOption(session, WINHTTP_OPTION_ENABLE_HTTP_PROTOCOL, &proto, sizeof(proto))) goto done;
     connection = WinHttpConnect(session, L"localhost", port, 0);
     if (!connection) goto done;
     request = WinHttpOpenRequest(connection, L"GET", L"/gzip", NULL, NULL, NULL, WINHTTP_FLAG_SECURE);
@@ -209,9 +209,9 @@ static void synchronous(const char *name, const WCHAR *verb, const WCHAR *target
     for (DWORD i = 0; i < sizeof(body); i++) body[i] = 'a' + i % 26;
     if (!session) goto done;
     WinHttpSetTimeouts(session, 5000, 5000, 5000, 5000);
-    if (disable_h2) {
-        DWORD disabled = 0;
-        if (!WinHttpSetOption(session, WINHTTP_OPTION_ENABLE_HTTP_PROTOCOL, &disabled, sizeof(disabled))) goto done;
+    {
+        DWORD proto = disable_h2 ? 0 : WINHTTP_PROTOCOL_FLAG_HTTP2;
+        if (!WinHttpSetOption(session, WINHTTP_OPTION_ENABLE_HTTP_PROTOCOL, &proto, sizeof(proto))) goto done;
     }
     connection = WinHttpConnect(session, L"localhost", port, 0);
     if (!connection) goto done;
@@ -268,6 +268,10 @@ static void large_download(void)
     BOOL ok = FALSE;
     if (!session) goto done;
     WinHttpSetTimeouts(session, 5000, 5000, 5000, 5000);
+    {
+        DWORD proto = WINHTTP_PROTOCOL_FLAG_HTTP2;
+        if (!WinHttpSetOption(session, WINHTTP_OPTION_ENABLE_HTTP_PROTOCOL, &proto, sizeof(proto))) goto done;
+    }
     connection = WinHttpConnect(session, L"localhost", port, 0);
     if (!connection) goto done;
     request = WinHttpOpenRequest(connection, L"GET", L"/large", NULL, NULL, NULL, WINHTTP_FLAG_SECURE);
@@ -306,6 +310,10 @@ static void receive_window(void)
     BOOL ok = FALSE;
     if (!session) goto done;
     WinHttpSetTimeouts(session, 5000, 5000, 5000, 5000);
+    {
+        DWORD proto = WINHTTP_PROTOCOL_FLAG_HTTP2;
+        if (!WinHttpSetOption(session, WINHTTP_OPTION_ENABLE_HTTP_PROTOCOL, &proto, sizeof(proto))) goto done;
+    }
     connection = WinHttpConnect(session, L"localhost", port, 0);
     if (!connection) goto done;
     request = WinHttpOpenRequest(connection, L"GET", L"/window", NULL, NULL, NULL, WINHTTP_FLAG_SECURE);
@@ -382,7 +390,7 @@ static DWORD WINAPI async_test(void *argument)
     BOOL ok = FALSE;
     if (!session) goto done;
     WinHttpSetTimeouts(session, 5000, 5000, 5000, 5000);
-    if ((UINT_PTR)argument == 5) { DWORD flags = 0; if (!WinHttpSetOption(session, WINHTTP_OPTION_ENABLE_HTTP_PROTOCOL, &flags, sizeof(flags))) goto done; }
+    { DWORD flags = (UINT_PTR)argument == 5 ? 0 : WINHTTP_PROTOCOL_FLAG_HTTP2; if (!WinHttpSetOption(session, WINHTTP_OPTION_ENABLE_HTTP_PROTOCOL, &flags, sizeof(flags))) goto done; }
     if (compressed) {
         DWORD flags = WINHTTP_DECOMPRESSION_FLAG_GZIP;
         if (!WinHttpSetOption(session, WINHTTP_OPTION_DECOMPRESSION, &flags, sizeof(flags))) goto done;
@@ -418,7 +426,8 @@ static void fragmented_sync(BOOL h1)
     BOOL ok = FALSE;
     if (!session) goto done;
     WinHttpSetTimeouts(session, 5000, 5000, 5000, 5000);
-    if (h1 && !WinHttpSetOption(session, WINHTTP_OPTION_ENABLE_HTTP_PROTOCOL, &flags, sizeof(flags))) goto done;
+    flags = h1 ? 0 : WINHTTP_PROTOCOL_FLAG_HTTP2;
+    if (!WinHttpSetOption(session, WINHTTP_OPTION_ENABLE_HTTP_PROTOCOL, &flags, sizeof(flags))) goto done;
     connection = WinHttpConnect(session, L"localhost", port, 0);
     if (!connection) goto done;
     request = WinHttpOpenRequest(connection, L"GET", L"/fragmented-fill", NULL, NULL, NULL, WINHTTP_FLAG_SECURE);
@@ -439,7 +448,9 @@ static void fragmented_sync(BOOL h1)
 static void rejection(const char *name, const WCHAR *host, const WCHAR *target)
 {
     HINTERNET session = WinHttpOpen(L"WinHTTP2-Rejection-Test", WINHTTP_ACCESS_TYPE_NO_PROXY, NULL, NULL, 0);
+    DWORD proto = WINHTTP_PROTOCOL_FLAG_HTTP2;
     WinHttpSetTimeouts(session, 5000, 5000, 5000, 5000);
+    if (session) WinHttpSetOption(session, WINHTTP_OPTION_ENABLE_HTTP_PROTOCOL, &proto, sizeof(proto));
     HINTERNET connection = WinHttpConnect(session, host, port, 0);
     HINTERNET request = WinHttpOpenRequest(connection, L"GET", target, NULL, NULL, NULL, WINHTTP_FLAG_SECURE);
     BOOL result = request && WinHttpSendRequest(request, NULL, 0, NULL, 0, 0, 0) && WinHttpReceiveResponse(request, NULL);
@@ -449,6 +460,149 @@ static void rejection(const char *name, const WCHAR *host, const WCHAR *target)
     if (request) WinHttpCloseHandle(request);
     if (connection) WinHttpCloseHandle(connection);
     if (session) WinHttpCloseHandle(session);
+}
+
+static void default_protocol_h1(void)
+{
+    HINTERNET session = WinHttpOpen(L"WinHTTP-Default-H1-Test", WINHTTP_ACCESS_TYPE_NO_PROXY, NULL, NULL, 0);
+    HINTERNET connection = NULL, request = NULL;
+    BYTE buffer[10000];
+    WCHAR raw[4096];
+    DWORD code = 0, protocol = 99, length = sizeof(code), raw_len = sizeof(raw), count = 0, total = 0;
+    BOOL ok = FALSE;
+    if (!session) goto done;
+    WinHttpSetTimeouts(session, 5000, 5000, 5000, 5000);
+    connection = WinHttpConnect(session, L"localhost", port, 0);
+    if (!connection) goto done;
+    request = WinHttpOpenRequest(connection, L"GET", L"/body", NULL, NULL, NULL, WINHTTP_FLAG_SECURE);
+    if (!request || !WinHttpSendRequest(request, NULL, 0, NULL, 0, 0, 0) || !WinHttpReceiveResponse(request, NULL)) goto done;
+    if (!WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, NULL, &code, &length, NULL)) goto done;
+    length = sizeof(protocol);
+    if (!WinHttpQueryOption(request, WINHTTP_OPTION_HTTP_PROTOCOL_USED, &protocol, &length)) goto done;
+    if (!WinHttpQueryHeaders(request, WINHTTP_QUERY_RAW_HEADERS_CRLF, WINHTTP_HEADER_NAME_BY_INDEX, raw, &raw_len, WINHTTP_NO_HEADER_INDEX)) goto done;
+    if (code != 200 || protocol != 0 || wcsncmp(raw, L"HTTP/1.1 200 ", 13)) goto done;
+    for (;;) {
+        if (!WinHttpReadData(request, buffer, sizeof(buffer), &count)) goto done;
+        if (!count) break;
+        if (!pattern(buffer, total, count)) goto done;
+        total += count;
+        if (total > 200000) goto done;
+    }
+    ok = total == 200000;
+done:
+    printf("CASE default-protocol-h1 status=%lu protocol=%lu bytes=%lu\n", code, protocol, total);
+    check(ok, "default-protocol-h1");
+    if (request) WinHttpCloseHandle(request);
+    if (connection) WinHttpCloseHandle(connection);
+    if (session) WinHttpCloseHandle(session);
+}
+
+static void zero_write_sync_h2(void)
+{
+    HINTERNET session = WinHttpOpen(L"WinHTTP2-ZeroWrite-Sync-Test", WINHTTP_ACCESS_TYPE_NO_PROXY, NULL, NULL, 0);
+    HINTERNET connection = NULL, request = NULL;
+    DWORD proto = WINHTTP_PROTOCOL_FLAG_HTTP2, code = 0, protocol = 99, length = sizeof(code);
+    DWORD written = 99, count = 0, total = 0;
+    BYTE buffer[64];
+    BOOL ok = FALSE;
+    if (!session) goto done;
+    WinHttpSetTimeouts(session, 5000, 5000, 5000, 5000);
+    if (!WinHttpSetOption(session, WINHTTP_OPTION_ENABLE_HTTP_PROTOCOL, &proto, sizeof(proto))) goto done;
+    connection = WinHttpConnect(session, L"localhost", port, 0);
+    if (!connection) goto done;
+    request = WinHttpOpenRequest(connection, L"POST", L"/echo", NULL, NULL, NULL, WINHTTP_FLAG_SECURE);
+    if (!request || !WinHttpSendRequest(request, NULL, 0, NULL, 0, 0, 0)) goto done;
+    if (!WinHttpWriteData(request, "", 0, &written) || written != 0) goto done;
+    if (!WinHttpReceiveResponse(request, NULL)) goto done;
+    if (!WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, NULL, &code, &length, NULL)) goto done;
+    length = sizeof(protocol);
+    if (!WinHttpQueryOption(request, WINHTTP_OPTION_HTTP_PROTOCOL_USED, &protocol, &length)) goto done;
+    for (;;) {
+        if (!WinHttpReadData(request, buffer, sizeof(buffer), &count)) goto done;
+        if (!count) break;
+        total += count;
+    }
+    ok = code == 201 && protocol == WINHTTP_PROTOCOL_FLAG_HTTP2 && total == 0;
+done:
+    printf("CASE zero-write-sync-h2 status=%lu protocol=%lu written=%lu\n", code, protocol, written);
+    check(ok, "zero-write-sync-h2");
+    if (request) WinHttpCloseHandle(request);
+    if (connection) WinHttpCloseHandle(connection);
+    if (session) WinHttpCloseHandle(session);
+}
+
+struct zero_write_async {
+    HANDLE done, closed;
+    DWORD status, protocol, write_count, header_count, errors, error_code;
+};
+
+static void CALLBACK zero_write_callback(HINTERNET handle, DWORD_PTR context, DWORD status, void *info, DWORD length)
+{
+    struct zero_write_async *test = (void *)context;
+    DWORD size;
+    if (!test) return;
+    switch (status) {
+    case WINHTTP_CALLBACK_STATUS_SENDREQUEST_COMPLETE:
+        if (!WinHttpWriteData(handle, "", 0, NULL)) { test->errors++; SetEvent(test->done); }
+        break;
+    case WINHTTP_CALLBACK_STATUS_WRITE_COMPLETE:
+        if (!info || length != sizeof(DWORD) || *(DWORD *)info != 0) { test->errors++; SetEvent(test->done); break; }
+        test->write_count++;
+        if (!WinHttpReceiveResponse(handle, NULL)) { test->errors++; SetEvent(test->done); }
+        break;
+    case WINHTTP_CALLBACK_STATUS_HEADERS_AVAILABLE:
+        size = sizeof(test->status);
+        if (!WinHttpQueryHeaders(handle, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, NULL, &test->status, &size, NULL))
+            test->errors++;
+        size = sizeof(test->protocol);
+        if (!WinHttpQueryOption(handle, WINHTTP_OPTION_HTTP_PROTOCOL_USED, &test->protocol, &size))
+            test->errors++;
+        test->header_count++;
+        SetEvent(test->done);
+        break;
+    case WINHTTP_CALLBACK_STATUS_REQUEST_ERROR:
+        test->errors++;
+        test->error_code = ((WINHTTP_ASYNC_RESULT *)info)->dwError;
+        SetEvent(test->done);
+        break;
+    case WINHTTP_CALLBACK_STATUS_HANDLE_CLOSING:
+        SetEvent(test->closed);
+        break;
+    }
+}
+
+static void zero_write_async_h2(void)
+{
+    struct zero_write_async test = {0};
+    DWORD proto = WINHTTP_PROTOCOL_FLAG_HTTP2;
+    HINTERNET session = WinHttpOpen(L"WinHTTP2-ZeroWrite-Async-Test", WINHTTP_ACCESS_TYPE_NO_PROXY, NULL, NULL, WINHTTP_FLAG_ASYNC);
+    HINTERNET connection = NULL, request = NULL;
+    BOOL ok = FALSE;
+    test.protocol = 99;
+    test.done = CreateEventW(NULL, TRUE, FALSE, NULL);
+    test.closed = CreateEventW(NULL, TRUE, FALSE, NULL);
+    if (!session || !test.done || !test.closed) goto done;
+    WinHttpSetTimeouts(session, 5000, 5000, 5000, 5000);
+    if (!WinHttpSetOption(session, WINHTTP_OPTION_ENABLE_HTTP_PROTOCOL, &proto, sizeof(proto))) goto done;
+    connection = WinHttpConnect(session, L"localhost", port, 0);
+    if (!connection) goto done;
+    request = WinHttpOpenRequest(connection, L"POST", L"/echo", NULL, NULL, NULL, WINHTTP_FLAG_SECURE);
+    if (!request) goto done;
+    WinHttpSetStatusCallback(request, zero_write_callback, WINHTTP_CALLBACK_FLAG_ALL_NOTIFICATIONS, 0);
+    if (!WinHttpSendRequest(request, NULL, 0, NULL, 0, 0, (DWORD_PTR)&test)) goto done;
+    if (WaitForSingleObject(test.done, 10000) != WAIT_OBJECT_0) goto done;
+    ok = !test.errors && test.write_count == 1 && test.header_count == 1 &&
+         test.status == 201 && test.protocol == WINHTTP_PROTOCOL_FLAG_HTTP2;
+done:
+    if (request) WinHttpCloseHandle(request);
+    if (connection && WaitForSingleObject(test.closed, 10000) != WAIT_OBJECT_0) ok = FALSE;
+    if (connection) WinHttpCloseHandle(connection);
+    if (session) WinHttpCloseHandle(session);
+    if (test.done) CloseHandle(test.done);
+    if (test.closed) CloseHandle(test.closed);
+    printf("CASE zero-write-async-h2 status=%lu protocol=%lu writes=%lu errors=%lu code=%lu\n",
+           test.status, test.protocol, test.write_count, test.errors, test.error_code);
+    check(ok, "zero-write-async-h2");
 }
 
 int main(int argc, char **argv)
@@ -493,6 +647,9 @@ int main(int argc, char **argv)
     check(async_test((void *)5) == 0, "fragmented-read-fill-async-h1");
     fragmented_sync(FALSE);
     fragmented_sync(TRUE);
+    default_protocol_h1();
+    zero_write_sync_h2();
+    zero_write_async_h2();
     printf("SUMMARY checks=%u failures=%u\n", checks, failures);
     return failures ? 1 : 0;
 }
