@@ -41,7 +41,7 @@
       "libs/vkd3d-shader/hlsl.l": "4bcde7ac8e4e43ea848483ca78dce9be0c2bf431398a912f53d339c6581791d5"
     }
   },
-  "requiresBackendVersion": "0.2.21",
+  "requiresBackendVersion": "0.2.13",
   "fex": {
     "commit": "5285020de0b30dbdae7b44d0d83541af2d13d002",
     "file": "patches/fex-overcommit-release-order.patch",
