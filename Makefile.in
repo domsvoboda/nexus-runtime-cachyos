@@ -53,7 +53,7 @@ REDIST_DIR := ./redist
 
 HOST_CFLAGS    ?= -O2 -march=nocona -mtune=core-avx2
 CCOS_CFLAGS    := $(HOST_CFLAGS) -pipe
-i386_CFLAGS    := -mstackrealign $(CCOS_CFLAGS) -mfpmath=sse
+i386_CFLAGS    := -mstackrealign $(CCOS_CFLAGS) -mfpmath=sse -msse -msse2
 x86_64_CFLAGS  := -mcmodel=small $(CCOS_CFLAGS) -mfpmath=sse
 HOST_RUSTFLAGS   ?= -Copt-level=3 -Ctarget-cpu=nocona
 i386_RUSTFLAGS   := $(HOST_RUSTFLAGS)
@@ -766,6 +766,10 @@ $(eval $(call rules-makedep,lsteamclient,i386))
 $(eval $(call rules-makedep,lsteamclient,x86_64))
 $(eval $(call rules-makedep,lsteamclient,aarch64))
 
+$(OBJ)/.lsteamclient-post-source: patches-source
+	$(foreach p,$(shell find $(PATCHES_SRC)/lsteamclient/ -name "*.patch" | sort),patch -d $(LSTEAMCLIENT_SRC) -Np1 -i $(p) &&) true
+	touch $@
+
 
 ##
 ## openxr
@@ -1436,6 +1440,11 @@ $(OBJ)/.fex-post-source:
 	git -C $(SRCDIR)/FEX describe --abbrev=7 > $(FEX_SRC)/.git_describe
 	git -C $(SRCDIR)/FEX rev-parse --short=7 HEAD > $(FEX_SRC)/.git_rev
 	touch $@
+
+# share contents is duplicated between FEX arm64ec and aarch64 targets - only copy one
+$(OBJ)/.fex-aarch64-post-build:
+	mkdir -p $(DST_DIR)/share/fex-emu
+	cp -a $(FEX_aarch64_DST)/share/fex-emu/* $(DST_DIR)/share/fex-emu
 
 FEX_UNIXLIB_CMAKE_ARGS = $(FEX_COMMON_CMAKE_ARGS)
 
@@ -2170,7 +2179,7 @@ $(DIST_COPY_TARGETS): | $(DST_DIR)
 all-dist: $(DIST_COPY_TARGETS)
 
 all-dist:
-	echo `date '+%s'` `GIT_DIR=$(abspath $(SRCDIR)/.git) git describe --tags` > $(DIST_VERSION)
+	echo `date '+%s'` `GIT_DIR=$(abspath $(SRCDIR)/.git) git describe --tags --exclude '*nightly*'` > $(DIST_VERSION)
 
 
 ##

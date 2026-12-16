@@ -30,3 +30,10 @@ export async function prepareVkd3dSource(directory,pins){
 export async function verifyPreparedVkd3dSource(directory,pins){
   await verifySources(directory,pins,true);
 }
+
+export async function verifyVkd3dOcclusion(directory,pin){
+  const head=run('git',['rev-parse','HEAD'],directory,{capture:true}).trim();
+  const file=path.join(directory,'libs/vkd3d/swapchain.c');
+  if(head!==pin.commit||!(await fs.lstat(file)).isFile()||sha256(await fs.readFile(file))!==pin.swapchainSha256)
+    throw Error('Upstream vkd3d-proton occlusion source mismatch');
+}

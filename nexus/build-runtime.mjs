@@ -13,7 +13,7 @@ import {requireShaderVersion} from './shader-version.mjs';
 import {targetArgument} from './target.mjs';
 import {llvmMingwPin} from './llvm-mingw.mjs';
 import {prepareFexSource,verifyPreparedFex} from './fex-source.mjs';
-import {prepareVkd3dSource,verifyPreparedVkd3dSource} from './vkd3d-source.mjs';
+import {prepareVkd3dSource,verifyPreparedVkd3dSource,verifyVkd3dOcclusion} from './vkd3d-source.mjs';
 import {nvmlPreflightRequired} from './nvml-preflight.mjs';
 import {collectRuntimeDependencySources} from './runtime-dependency-sources.mjs';
 import {CACHYOS_FAMILY,verifyLocalFeatureMatrix} from './build-config-parity.mjs';
@@ -37,7 +37,7 @@ if(target.name==='arm64'&&llvmMingwPin().sha256!==auxiliary.toolchain.sha256)thr
 const engine=sdkContainerOption(process.env.NEXUS_CONTAINER_ENGINE).split('=')[1],jobs=sdkBuildJobs(process.env.NEXUS_BUILD_JOBS??availableParallelism());
 const source=repository,wine=path.join(source,'wine'),shader=path.join(source,'vkd3d'),fex=path.join(source,'FEX');
 const vkd3dProton=path.join(source,'vkd3d-proton');
-const vkd3dPatches=[inputs.vkd3dAllocator,inputs.vkd3dOcclusion];
+const vkd3dPatches=[inputs.vkd3dAllocator];
 const stateFile=path.join(work,'prepared.json'),build=path.join(work,'sdk-build');
 let graph,name,epoch,xml2SourceState;
 const xml2Lock=path.join(wine,'dlls/xgameruntime/cmake/xml2.lock.json');
@@ -85,6 +85,7 @@ for(const entry of graph.submodules){
 }
 await verifyPreparedFex(fex,inputs.fex);
 await verifyPreparedVkd3dSource(vkd3dProton,vkd3dPatches);
+await verifyVkd3dOcclusion(vkd3dProton,inputs.vkd3dOcclusion);
 const changed=run('git',['diff','--name-only','HEAD'],shader,{capture:true}).trim().split('\n').filter(Boolean).sort();
 if(changed.join(',')!==Object.keys(inputs.shader.expectedSources).sort().join(','))throw Error('Unexpected shader changes');
 for(const [file,expected]of Object.entries(inputs.shader.expectedSources))if(sha256(await fs.readFile(path.join(shader,file)))!==expected)throw Error('Shader source checksum mismatch');

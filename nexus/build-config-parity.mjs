@@ -7,7 +7,8 @@ import path from 'node:path';
 // local tree that silently drops a feature, an optional namespace, a module
 // build fragment or a configure switch.
 //
-// Each entry mirrors one WITHOUT_* guard in the pinned official Makefile.in:
+// Each entry describes one WITHOUT_* guard in the Nexus Makefile.in. Explicit
+// downstream policy differences are bound to an exact SLR in the parity check.
 //   upstreamDefault: null  no assignment, so the feature is built by default
 //                          and can be disabled through configureOption.
 //   upstreamDefault: '1'   the pinned source defaults the feature off while
@@ -67,8 +68,7 @@ export const CACHYOS_FEATURE_MATRIX = Object.freeze([
     variable: 'WITHOUT_STEAM_AUDIO',
     upstreamDefault: '1',
     configureOption: null,
-    // The pinned official source has no configure switch. Upstream keeps the
-    // opt-in through the make variable only, so Nexus keeps that exact ability.
+    // Keep the existing Nexus opt-in while the updated SLR enables it by default.
     optIn: 'make WITHOUT_STEAM_AUDIO=0',
     paths: Object.freeze(['steam-audio/']),
     buildFiles: Object.freeze(['include $(SRC)/steam-audio/build-steam-audio.mk']),
@@ -224,15 +224,24 @@ export function verifyFeatureMatrix({ makefile, configure, matrix = CACHYOS_FEAT
 }
 
 const serializedAssignments = map => JSON.stringify([...map.entries()].sort(([left], [right]) => left.localeCompare(right)));
+const auditedSlr = '250e3cbcf97a561da4198fb72f74b58d8d8cb442';
+const splitNvapi = 'include $(SRC)/nvidia-libs/build-dxvk-nvapi.mk';
 
-// Binds the local tree to the exact pinned official source objects. Additions
-// that Nexus documents are allowed; a removed feature default, guard, build
-// fragment, configure option or configure output is not.
-export function verifyPinnedUpstreamParity({ upstreamMakefile, upstreamConfigure, currentMakefile, currentConfigure, matrix = CACHYOS_FEATURE_MATRIX } = {}) {
-  verifyFeatureMatrix({ makefile: upstreamMakefile, configure: upstreamConfigure, matrix });
+// The audited SLR enables Steam Audio by default and adds a distinct NVAPI
+// wrapper. Keep the existing Nexus opt-in and the already reviewed NVAPI path.
+// Do not carry these exceptions to a different SLR without another review.
+export function verifyPinnedUpstreamParity({ upstreamCommit, upstreamMakefile, upstreamConfigure, currentMakefile, currentConfigure, matrix = CACHYOS_FEATURE_MATRIX } = {}) {
+  const scoped = upstreamCommit === auditedSlr;
+  const upstreamMatrix = scoped ? matrix.map(entry => {
+    if (entry.variable === 'WITHOUT_STEAM_AUDIO') return {...entry, upstreamDefault: null};
+    if (entry.variable === 'WITHOUT_NVIDIA_LIBS') return {...entry, buildFiles: [...entry.buildFiles, splitNvapi]};
+    return entry;
+  }) : matrix;
+  verifyFeatureMatrix({ makefile: upstreamMakefile, configure: upstreamConfigure, matrix: upstreamMatrix });
   verifyFeatureMatrix({ makefile: currentMakefile, configure: currentConfigure, matrix });
   const upstreamAssignments = parseMakefileAssignments(upstreamMakefile);
   const currentAssignments = parseMakefileAssignments(currentMakefile);
+  if (scoped) upstreamAssignments.set('WITHOUT_STEAM_AUDIO', {operator:'?=', value:'1'});
   if (serializedAssignments(upstreamAssignments) !== serializedAssignments(currentAssignments)) throw Error('Build feature defaults differ from the pinned official source');
   const upstreamGuards = parseGuardBlocks(upstreamMakefile);
   const currentGuards = parseGuardBlocks(currentMakefile);
@@ -242,7 +251,11 @@ export function verifyPinnedUpstreamParity({ upstreamMakefile, upstreamConfigure
   for (const variable of upstreamVariables) {
     const expected = upstreamGuards.includes.get(variable) ?? [];
     const actual = currentGuards.includes.get(variable) ?? [];
-    for (const file of expected) if (!actual.includes(file)) throw Error('Build fragment missing relative to the pinned official source: ' + file);
+    for (const file of expected) {
+      if (scoped && variable === 'WITHOUT_NVIDIA_LIBS' && file === splitNvapi) {
+        if (actual.includes(file)) throw Error('Unreviewed split NVAPI wrapper is enabled');
+      } else if (!actual.includes(file)) throw Error('Build fragment missing relative to the pinned official source: ' + file);
+    }
   }
   const upstreamOptions = parseConfigureOptions(upstreamConfigure);
   const currentOptions = parseConfigureOptions(currentConfigure);

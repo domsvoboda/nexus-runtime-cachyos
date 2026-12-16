@@ -18,8 +18,8 @@ test('allocator compatibility patch is bound to the exact graphics pin and files
         const copy=structuredClone(inputs);mutate(copy);assert.throws(()=>validateInputs(copy),/vkd3d-proton allocator/);
     }
 });
-test('occluded-present backport requires the exact source pin and swapchain checksums',()=>{
-    for(const mutate of [x=>delete x.vkd3dOcclusion,x=>x.vkd3dOcclusion.commit=x.modules.dxvk,x=>x.vkd3dOcclusion.file=x.vkd3dAllocator.file,x=>delete x.vkd3dOcclusion.originalSources['libs/vkd3d/swapchain.c'],x=>x.vkd3dOcclusion.expectedSources['extra.c']='0'.repeat(64)]){
+test('upstream occluded-present fix requires the exact pin and swapchain checksum, not a local patch',()=>{
+    for(const mutate of [x=>delete x.vkd3dOcclusion,x=>x.vkd3dOcclusion.commit=x.modules.dxvk,x=>x.vkd3dOcclusion.file=x.vkd3dAllocator.file,x=>delete x.vkd3dOcclusion.swapchainSha256,x=>x.vkd3dOcclusion.swapchainSha256='latest']){
         const copy=structuredClone(inputs);mutate(copy);assert.throws(()=>validateInputs(copy),/vkd3d-proton occlusion/);
     }
 });

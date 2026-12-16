@@ -13,7 +13,7 @@
   "modules": [
     {
       "path": "dxvk",
-      "commit": "a78a467cadb22bee928904290cf8e7921b121851",
+      "commit": "167f9de161a4f1b71a5e53f6202ac3d241952ae1",
       "distribution": "linked",
       "status": "ready",
       "notices": [
@@ -85,7 +85,7 @@
     },
     {
       "path": "dxvk/subprojects/dxbc-spirv",
-      "commit": "ecb8308fe03fcad695a6ebdacbef6e7f61e77484",
+      "commit": "2ecf5bc90a18faf8ed54d2e54f5bb973fdfc445f",
       "distribution": "linked",
       "status": "ready",
       "notices": [
@@ -119,7 +119,7 @@
     },
     {
       "path": "dxvk/subprojects/libdisplay-info",
-      "commit": "275e6459c7ab1ddd4b125f28d0440716e4888078",
+      "commit": "e31831929007a7b46c4150a43597a2ba73d0db76",
       "distribution": "linked",
       "status": "ready",
       "notices": [
@@ -157,7 +157,7 @@
     },
     {
       "path": "vkd3d",
-      "commit": "fed0c3418f815b0bc07533f6fc6f4aa06e8712c3",
+      "commit": "3d463080636327108bfed063deb0e3dc80181362",
       "distribution": "linked",
       "status": "ready",
       "notices": [
@@ -171,7 +171,7 @@
         },
         {
           "path": "AUTHORS",
-          "sha256": "0ce4d5c704e7c3261735a39e6ce8879cc4806c97953e5de61d99b48180b29243"
+          "sha256": "195bc0e4b7e878115a487aecf262f714afda6f54d3d4b78d137811acfd206134"
         },
         {
           "path": "libs/vkd3d-shader/checksum.c",
@@ -181,7 +181,7 @@
     },
     {
       "path": "vkd3d-proton",
-      "commit": "0bb64c56c8f0dcc11ecc0f6c56e00e4f7bd8d506",
+      "commit": "91320c71a02fcd8852d427c73c8e7cd2351cdb14",
       "distribution": "linked",
       "status": "ready",
       "notices": [
@@ -245,7 +245,7 @@
     },
     {
       "path": "vkd3d-proton/subprojects/dxil-spirv",
-      "commit": "8434b0639fb2a48ce13aac08a420ecce5d23df0e",
+      "commit": "7ce4a2d2aae92fd4a078c10a59178bafa0668af0",
       "distribution": "linked",
       "status": "ready",
       "notices": [
@@ -257,7 +257,7 @@
     },
     {
       "path": "vkd3d-proton/subprojects/dxil-spirv/subprojects/dxbc-spirv",
-      "commit": "8dae2d8573af08378c6059aca3d5987da99d20b5",
+      "commit": "ffb2ce3d07acbeebcc0599a6de97c6972a5cea4e",
       "distribution": "linked",
       "status": "ready",
       "notices": [
@@ -281,7 +281,7 @@
     },
     {
       "path": "vkd3d-proton/subprojects/dxil-spirv/third_party/spirv-headers",
-      "commit": "c63848ecf2200425511319fd8bf2c17b751e501e",
+      "commit": "f6f78c717057ac7f5f3ea021f3f962aaf9d4da7e",
       "distribution": "linked",
       "status": "ready",
       "notices": [
@@ -293,7 +293,7 @@
     },
     {
       "path": "dxvk-nvapi",
-      "commit": "0f26995d8126617d4d99f62c9571715fc7765da1",
+      "commit": "4fc25a58b24259630378350ef4b2ef4f9f91f99c",
       "distribution": "linked",
       "status": "ready",
       "notices": [
@@ -337,19 +337,19 @@
     },
     {
       "path": "dxvk-nvapi/external/nvapi",
-      "commit": "87dca625e83fd89a983e19b904e5f3a580da90d2",
+      "commit": "51e5aae4bc40c3ccd3fb7d4dfd94256e7bfc496e",
       "distribution": "linked",
       "status": "ready",
       "notices": [
         {
           "path": "License.txt",
-          "sha256": "bab44777f0f4d0333479ea0be6e24c084464a8cb64b98f1253fcc3df70f6eccf"
+          "sha256": "84726b60c17fe0f71f92a6c074c3d4087370886eba5d21ccc4ec55db37d6c8ba"
         }
       ]
     },
     {
       "path": "dxvk-nvapi/external/vkroots",
-      "commit": "ee76e620798612c52fb8dcc32a1058a0a3538930",
+      "commit": "20733b938267dcac60f6ac105dbb757f9cc8df9c",
       "distribution": "linked",
       "status": "ready",
       "notices": [

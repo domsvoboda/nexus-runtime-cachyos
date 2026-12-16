@@ -24,11 +24,11 @@ const gitShow=(commit,file)=>{
 const localMakefile=read('Makefile.in'),localConfigure=read('configure.sh');
 const upstreamMakefile=gitShow(pin,'Makefile.in'),upstreamConfigure=gitShow(pin,'configure.sh');
 
-test('the local build configuration keeps the pinned official feature matrix',()=>{
+test('the local build keeps the pinned official feature matrix with reviewed Nexus exceptions',()=>{
  assert.match(pin,/^[a-f0-9]{40}$/);
  const ancestor=spawnSync('git',['merge-base','--is-ancestor',pin,'HEAD'],{cwd:repository});
  assert.equal(ancestor.status,0,'the pinned official source must remain an ancestor of the audited tree');
- const result=verifyPinnedUpstreamParity({upstreamMakefile,upstreamConfigure,currentMakefile:localMakefile,currentConfigure:localConfigure});
+  const result=verifyPinnedUpstreamParity({upstreamCommit:pin,upstreamMakefile,upstreamConfigure,currentMakefile:localMakefile,currentConfigure:localConfigure});
  assert.deepEqual(result.variables,[...CACHYOS_FEATURE_MATRIX.map(entry=>entry.variable)].sort());
  assert.deepEqual(result.defaultAssignments,{
   WITHOUT_STEAM_AUDIO:{operator:'?=',value:'1'},
@@ -39,11 +39,8 @@ test('the local build configuration keeps the pinned official feature matrix',()
  for(const option of ['--enable-ccache','--enable-wow64','--target-arch','--without-tts','--without-nvidia-libs','--without-zluda-libs','--without-extras','--without-vklayers','--without-steamrt-depends'])assert.ok(result.configureOptions.includes(option),option);
 });
 
-test('steam-audio keeps the upstream opt-in operator instead of a hard override',()=>{
- // The pinned source uses ?= so an explicit opt-in still wins. A := override
- // silently removed that upstream capability and is the regression this
- // assertion exists for.
- assert.ok(upstreamMakefile.includes('WITHOUT_STEAM_AUDIO ?= 1'));
+test('the new SLR enables Steam Audio, but Nexus keeps the explicit opt-in',()=>{
+  assert.ok(!upstreamMakefile.includes('WITHOUT_STEAM_AUDIO ?= 1'));
  assert.ok(localMakefile.includes('WITHOUT_STEAM_AUDIO ?= 1'));
  assert.equal(localMakefile.includes('WITHOUT_STEAM_AUDIO := 1'),false);
  assert.ok(localMakefile.includes('WITHOUT_ZLUDA_LIBS ?= 1'));
@@ -51,7 +48,16 @@ test('steam-audio keeps the upstream opt-in operator instead of a hard override'
  assert.ok(assignments.variables.includes('WITHOUT_STEAM_AUDIO'));
 });
 
-test('the default fetch plan excludes exactly the default-disabled upstream namespaces',()=>{
+test('upstream policy exceptions are exact and do not admit an unreviewed NVIDIA build fragment',()=>{
+  const options={upstreamCommit:pin,upstreamMakefile,upstreamConfigure,currentMakefile:localMakefile,currentConfigure:localConfigure};
+  assert.doesNotThrow(()=>verifyPinnedUpstreamParity(options));
+  assert.throws(()=>verifyPinnedUpstreamParity({...options,upstreamCommit:'0'.repeat(40)}),/WITHOUT_STEAM_AUDIO/);
+  const split='include $(SRC)/nvidia-libs/build-dxvk-nvapi.mk';
+  const modified=localMakefile.replace('include $(SRC)/nvidia-libs/build-nvenc.mk',split+'\ninclude $(SRC)/nvidia-libs/build-nvenc.mk');
+  assert.throws(()=>verifyPinnedUpstreamParity({...options,currentMakefile:modified}),/Unreviewed split NVAPI/);
+});
+
+test('the default fetch plan excludes exactly the default-disabled Nexus namespaces',()=>{
  assert.deepEqual(defaultDisabledNamespacePrefixes(),['steam-audio/','zluda-libs/']);
  const inventory=sourceInventory();
  const plan=sourceModulePlan(inventory,CACHYOS_FAMILY);
@@ -191,11 +197,10 @@ test('the CachyOS configure command keeps the upstream feature set and host base
 });
 
 test('the pinned official source really declares the reviewed upstream matrix',()=>{
- // Double entry: the manifest is compared with the pinned source itself, not
- // only with the local tree, so a manifest edit cannot weaken the contract.
- assert.doesNotThrow(()=>verifyFeatureMatrix({makefile:upstreamMakefile,configure:upstreamConfigure}));
- const guards=parseGuardBlocks(upstreamMakefile);
- assert.deepEqual([...new Set(guards.variables)].sort(),CACHYOS_FEATURE_MATRIX.map(entry=>entry.variable).sort());
+  assert.doesNotThrow(()=>verifyPinnedUpstreamParity({upstreamCommit:pin,upstreamMakefile,upstreamConfigure,currentMakefile:localMakefile,currentConfigure:localConfigure}));
+  const guards=parseGuardBlocks(upstreamMakefile);
+  assert.deepEqual([...new Set(guards.variables)].sort(),CACHYOS_FEATURE_MATRIX.map(entry=>entry.variable).sort());
+  assert.ok(guards.includes.get('WITHOUT_NVIDIA_LIBS').includes('include $(SRC)/nvidia-libs/build-dxvk-nvapi.mk'));
  const options=parseConfigureOptions(upstreamConfigure);
  for(const entry of CACHYOS_FEATURE_MATRIX)if(entry.configureOption)assert.ok(options.has(entry.configureOption),entry.configureOption);
 });
