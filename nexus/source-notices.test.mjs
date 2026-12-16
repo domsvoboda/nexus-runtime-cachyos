@@ -201,7 +201,7 @@ test('the DXVK nested build and link inputs are all covered by the shared manife
   if(fs.existsSync(dxvkMesonFile)){
     const dxvkMeson=fs.readFileSync(dxvkMesonFile,'utf8');
     assert.ok(dxvkMeson.includes("subproject('dxbc-spirv')"));
-    assert.ok(dxvkMeson.includes("fallback: ['libdisplay-info', 'di_dep']"));
+    assert.match(dxvkMeson,/dependency\(\s*'libdisplay-info'\s*,\s*fallback\s*:\s*\[\s*'libdisplay-info'\s*,\s*'di_dep'\s*\]/);
     assert.ok(dxvkMeson.includes("'./include/native/directx'"));
     assert.ok(dxvkMeson.includes("'./include/vulkan/include'"));
     assert.ok(dxvkMeson.includes("'./include/spirv/include'"));
