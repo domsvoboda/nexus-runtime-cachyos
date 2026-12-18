@@ -10,8 +10,8 @@
 #include <string.h>
 #include <wchar.h>
 #include "playfab-session.h"
-#ifdef NEXUS_PGS_NATIVE_UI
-#include "pgs-cloud-ui.h"
+#ifndef NEXUS_PGS_TEST
+#include "cloud-choice.h"
 #endif
 static HMODULE sdkModule;
 static NexusThreads *threads;
@@ -72,183 +72,31 @@ typedef struct {
     HRESULT error; uint64_t requiredBytes;
     SaveDescriptor local,remote;
 } Dialog;
-static BOOL descriptor_time(const SaveDescriptor *d,SYSTEMTIME *value)
-{
-    ULARGE_INTEGER ticks;
-    FILETIME ft;
-    if(d->time<=0 || d->time>=253402300800LL) return FALSE;
-    ticks.QuadPart=((uint64_t)d->time+11644473600ULL)*10000000ULL;
-    ft.dwLowDateTime=ticks.LowPart;ft.dwHighDateTime=ticks.HighPart;
-    return FileTimeToSystemTime(&ft,value);
-}
-static void descriptor_text(const SaveDescriptor *d,WCHAR *out,size_t capacity)
-{
-    WCHAR description[256]=L"",date[64]=L"Unknown date";
-    SYSTEMTIME time;
-    if(descriptor_time(d,&time))
-        swprintf(date,64,L"%04u-%02u-%02u %02u:%02u UTC",time.wYear,
-            time.wMonth,time.wDay,time.wHour,time.wMinute);
-    /* Fixed-size SDK fields need not be terminated in a malformed descriptor. */
-    int n=0;while(n<255 && d->shortSaveDescription[n]) ++n;
-    MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,d->shortSaveDescription,n,description,255);
-    swprintf(out,capacity,L"%ls\n%ls\n%llu bytes",description[0]?description:L"No description",date,
-        (unsigned long long)d->totalBytes);
-}
-#ifdef NEXUS_PGS_NATIVE_UI
-static void native_date(const SaveDescriptor *d,char out[64])
-{
-    SYSTEMTIME time;
-    if(descriptor_time(d,&time))
-        snprintf(out,64,"%04u-%02u-%02u %02u:%02u UTC",time.wYear,time.wMonth,time.wDay,time.wHour,time.wMinute);
-    else strcpy(out,"Unknown date");
-}
-
-static BOOL host_path(const char *s)
-{
-    if(*s!='/') return FALSE;
-    for(;*s;s++) if((unsigned char)*s<32 || *s==127) return FALSE;
-    return TRUE;
-}
-
-static BOOL wayland_name(const char *s)
-{
-    size_t size=strspn(s,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.");
-    return size && !s[size] && strcmp(s,".") && strcmp(s,"..");
-}
-
-static BOOL x11_name(const char *s)
-{
-    if(*s++!=':') return FALSE;
-    size_t digits=strspn(s,"0123456789");
-    if(!digits) return FALSE;
-    s+=digits;
-    if(*s=='.') {
-        digits=strspn(++s,"0123456789");
-        if(!digits) return FALSE;
-        s+=digits;
-    }
-    return !*s;
-}
-
-static int native_result(unsigned kind,LONG status)
-{
-    if(status==10) return 1;
-    if(status==11) return kind<=2?2:0;
-    /* No usable launcher/GTK: the existing Wine UI remains the fallback. */
-    if(status<0 || status==1 || status==20) return -1;
-    return 0;
-}
-
-static int native_choice(const Dialog *dialog)
-{
-    typedef LONG (WINAPI *SpawnUnix)(const char *const *,int);
-    typedef LONG (WINAPI *GetUnixEnv)(const char *,char *,unsigned);
-    HMODULE ntdll=GetModuleHandleW(L"ntdll.dll");
-    if(!ntdll) return -1;
-    SpawnUnix spawn=(void*)GetProcAddress(ntdll,"__wine_unix_spawnvp");
-    GetUnixEnv get=(void*)GetProcAddress(ntdll,"__wine_get_unix_env");
-    char runtime[1024],wayland[128],x11[64],authority[1024];
-    char kind[6],local_date[64],remote_date[64],local_size[24],remote_size[24],error[16],required[24];
-    BOOL has_display=FALSE;
-    const char *args[52]={"/usr/bin/bwrap","--clearenv","--die-with-parent","--unshare-net",
-        "--ro-bind","/","/","--dev","/dev","--proc","/proc",
-        "--setenv","PATH","/usr/bin:/bin","--setenv","LANG","C.UTF-8",
-        "--setenv","GSK_RENDERER","cairo","--setenv","GSETTINGS_BACKEND","memory"};
-    unsigned n=0;
-    while(args[n]) n++;
-    if(!spawn||!get || dialog->kind<1 || dialog->kind>4) return -1;
-    if(!get("XDG_RUNTIME_DIR",runtime,sizeof(runtime))&&host_path(runtime)&&
-       !get("WAYLAND_DISPLAY",wayland,sizeof(wayland))&&wayland_name(wayland)) {
-        args[n++]="--setenv";args[n++]="XDG_RUNTIME_DIR";args[n++]=runtime;
-        args[n++]="--setenv";args[n++]="WAYLAND_DISPLAY";args[n++]=wayland;
-        has_display=TRUE;
-    }
-    if(!get("DISPLAY",x11,sizeof(x11))&&x11_name(x11)) {
-        args[n++]="--setenv";args[n++]="DISPLAY";args[n++]=x11;
-        if(!get("XAUTHORITY",authority,sizeof(authority))&&host_path(authority)) {
-            args[n++]="--setenv";args[n++]="XAUTHORITY";args[n++]=authority;
-        }
-        has_display=TRUE;
-    }
-    if(!has_display) return -1;
-    native_date(&dialog->local,local_date);
-    native_date(&dialog->remote,remote_date);
-    snprintf(kind,sizeof(kind),"%u",dialog->kind);
-    snprintf(local_size,sizeof(local_size),"%llu",(unsigned long long)dialog->local.totalBytes);
-    snprintf(remote_size,sizeof(remote_size),"%llu",(unsigned long long)dialog->remote.totalBytes);
-    snprintf(error,sizeof(error),"0x%08lx",(unsigned long)dialog->error);
-    snprintf(required,sizeof(required),"%llu",(unsigned long long)dialog->requiredBytes);
-    args[n++]="--";args[n++]="/usr/bin/python3";args[n++]="-I";args[n++]="-B";
-    args[n++]="-c";args[n++]=nexus_cloud_ui_script;
-    args[n++]=kind;args[n++]=local_date;args[n++]=local_size;args[n++]=remote_date;
-    args[n++]=remote_size;args[n++]=error;args[n++]=required;args[n]=NULL;
-    return native_result(dialog->kind,spawn(args,TRUE));
-}
-#endif
-#ifndef NEXUS_PGS_TEST
-static int confirm_wine_choice(unsigned kind,int choice,HWND owner)
-{
-    if(kind!=1 || choice!=1) return choice;
-    int confirmed=MessageBoxW(owner,L"Use the last completed cloud save? Local files may be replaced. "
-        L"The other device will no longer be able to upload its unfinished progress."
-        L" If no completed save exists, your profile may be missing.",L"Nexus: Confirm save replacement",
-        MB_YESNOCANCEL|MB_DEFBUTTON2|MB_ICONWARNING|MB_SETFOREGROUND|MB_TASKMODAL);
-    return confirmed==IDYES?1:0;
-}
-#endif
 static int choose(Dialog *dialog)
 {
-    WCHAR text[1800],local[512],remote[512];
-    const WCHAR *instruction,*first,*second;
-    unsigned buttons=MB_YESNOCANCEL|MB_DEFBUTTON3|MB_ICONWARNING|MB_SETFOREGROUND|MB_TASKMODAL;
-    if(dialog->kind==1) {
-        instruction=L"Synchronize the last completed cloud save?";
-        first=L"Sync last completed cloud save";second=L"Retry";
-        descriptor_text(&dialog->local,local,512);descriptor_text(&dialog->remote,remote,512);
-        swprintf(text,1800,L"Another device has an unfinished cloud-save session. Close the game on that device and let its upload finish first.\n\nSynchronizing here uses the last completed cloud save, NOT that device's unfinished progress. Local files may be replaced; if no completed cloud save exists, a profile may be missing. That device can no longer upload its unfinished session. Cancel makes no selection.\n\nUNFINISHED SESSION\n%ls\n\nLAST COMPLETED CLOUD SAVE\n%ls",local,remote);
-    } else if(dialog->kind==2) {
-        instruction=L"Choose which save to keep";first=L"Use cloud save";second=L"Use local save";
-        descriptor_text(&dialog->local,local,512);descriptor_text(&dialog->remote,remote,512);
-        swprintf(text,1800,L"Local and cloud progress differ. The version you choose will be used for synchronization. Cancel leaves the choice unresolved.\n\nLOCAL\n%ls\n\nCLOUD\n%ls",local,remote);
-    } else if(dialog->kind==3) {
-        instruction=L"Cloud synchronization failed";first=L"Retry";second=NULL;
-        swprintf(text,1800,L"Cloud synchronization failed (0x%08lx). Retry after checking the connection, or cancel synchronization. Local files will not be deleted.",(unsigned long)dialog->error);
-        buttons=MB_RETRYCANCEL|MB_DEFBUTTON2|MB_ICONWARNING|MB_SETFOREGROUND|MB_TASKMODAL;
-    } else {
-        instruction=L"More disk space is required";first=L"Retry";second=NULL;
-        swprintf(text,1800,L"Cloud synchronization needs %llu bytes of free disk space. Free space, then retry, or cancel synchronization.",(unsigned long long)dialog->requiredBytes);
-        buttons=MB_RETRYCANCEL|MB_DEFBUTTON2|MB_ICONWARNING|MB_SETFOREGROUND|MB_TASKMODAL;
-    }
 #ifdef NEXUS_PGS_TEST
     extern int nexus_test_choice(unsigned);
-    (void)instruction;(void)first;(void)second;(void)buttons;
     return nexus_test_choice(dialog->kind);
 #else
-#ifdef NEXUS_PGS_NATIVE_UI
-    int native=native_choice(dialog);
-    if(native>=0) return native;
-#endif
-    HMODULE controls=LoadLibraryW(L"comctl32.dll");
-    HRESULT (WINAPI *task_dialog)(const TASKDIALOGCONFIG*,int*,int*,BOOL*)=
-        controls?(void*)GetProcAddress(controls,"TaskDialogIndirect"):NULL;
-    if(task_dialog) {
-        TASKDIALOG_BUTTON options[2]={{100,first},{101,second}};
-        TASKDIALOGCONFIG config={0};int selected=IDCANCEL;
-        DWORD ownerPid=0;HWND owner=GetForegroundWindow();
-        if(owner)GetWindowThreadProcessId(owner,&ownerPid);
-        config.hwndParent=ownerPid==GetCurrentProcessId()?owner:NULL;
-        config.cbSize=sizeof(config);config.dwFlags=TDF_ALLOW_DIALOG_CANCELLATION|TDF_SIZE_TO_CONTENT|TDF_POSITION_RELATIVE_TO_WINDOW;
-        config.dwCommonButtons=TDCBF_CANCEL_BUTTON;config.pszWindowTitle=L"Nexus runtime — Cloud saves";
-        config.pszMainInstruction=instruction;config.pszContent=text;
-        config.cButtons=second?2:1;config.pButtons=options;config.nDefaultButton=IDCANCEL;
-        HRESULT hr=task_dialog(&config,&selected,NULL,NULL);
-        FreeLibrary(controls);
-        if(SUCCEEDED(hr)) return confirm_wine_choice(dialog->kind,selected==100?1:selected==101?2:0,config.hwndParent);
-    } else if(controls) FreeLibrary(controls);
-    /* Explicit labels in fallback text, never rely on ambiguous Yes/No. */
-    if(second) wcscat(text,dialog->kind==2?L"\n\nYES = Cloud save; NO = Local save; CANCEL = Neither":L"\n\nYES = Sync last completed cloud save; NO = Retry; CANCEL = Stop synchronization");
-    int selected=MessageBoxW(NULL,text,L"Nexus runtime — Cloud saves",buttons);
-    return confirm_wine_choice(dialog->kind,selected==IDYES||selected==IDRETRY?1:selected==IDNO?2:0,NULL);
+    NexusCloudInfo info={0};
+    switch(dialog->kind) {
+    case 1: info.mode=NC_CONTENTION; break;
+    case 2: info.mode=NC_CONFLICT; break;
+    case 3: info.mode=NC_FAILED; break;
+    case 4: info.mode=NC_STORAGE; break;
+    default: return 0;
+    }
+    info.time[0]=dialog->local.time>0 ? (uint64_t)dialog->local.time : 0;
+    info.time[1]=dialog->remote.time>0 ? (uint64_t)dialog->remote.time : 0;
+    info.bytes[0]=dialog->local.totalBytes;
+    info.bytes[1]=dialog->remote.totalBytes;
+    info.error=dialog->error;
+    info.needed=dialog->requiredBytes;
+    int id=nexus_cloud_choice(&info);
+    /* Preserve the adapter's choice codes, not the visual order of buttons. */
+    if(info.mode==NC_CONFLICT) return id==NC_CLOUD ? 1 : id==NC_LOCAL ? 2 : 0;
+    if(info.mode==NC_CONTENTION) return id==NC_REPLACE ? 1 : id==NC_RETRY ? 2 : 0;
+    return id==NC_RETRY ? 1 : 0;
 #endif
 }
 static DWORD WINAPI dialog_worker(void *arg)
