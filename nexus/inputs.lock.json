@@ -8,7 +8,7 @@
   "upstream": {
     "proton": "9b2d233cff80aa4070bcd0b75eb784bee7d691e4",
     "wine": "2f5e30a7f25bdfebfff2f224f9aec2787f1b559e",
-    "xgameruntime": "124e3fd4dcd8dffb4f2f1963f773500fff7b0c44"
+    "xgameruntime": "435a977d9777d120a00269cfbdf74c57927a9991"
   },
   "modules": {
     "dxvk": "167f9de161a4f1b71a5e53f6202ac3d241952ae1",
@@ -71,8 +71,8 @@
     "cachyosProton": "250e3cbcf97a561da4198fb72f74b58d8d8cb442",
     "cachyosWine": "2f5e30a7f25bdfebfff2f224f9aec2787f1b559e",
     "nexusProton": "a22a5197cc680f38eb8db222f78004cd98a884af",
-    "wine": "d08b25b65e757496a0e7b452e291a204fefea583",
-    "xgameruntime": "124e3fd4dcd8dffb4f2f1963f773500fff7b0c44",
+    "wine": "0627035234bad12830845d396190125ac599976e",
+    "xgameruntime": "435a977d9777d120a00269cfbdf74c57927a9991",
     "architectures": [
       "x86_64"
     ],
