@@ -13,7 +13,7 @@ import {requireShaderVersion} from './shader-version.mjs';
 import {targetArgument} from './target.mjs';
 import {llvmMingwPin} from './llvm-mingw.mjs';
 import {prepareFexSource,verifyPreparedFex} from './fex-source.mjs';
-import {prepareVkd3dAllocator,verifyPreparedVkd3dAllocator} from './vkd3d-allocator-source.mjs';
+import {prepareVkd3dSource,verifyPreparedVkd3dSource,verifyVkd3dOcclusion} from './vkd3d-source.mjs';
 import {nvmlPreflightRequired} from './nvml-preflight.mjs';
 import {collectRuntimeDependencySources} from './runtime-dependency-sources.mjs';
 import {CACHYOS_FAMILY,verifyLocalFeatureMatrix} from './build-config-parity.mjs';
@@ -37,6 +37,7 @@ if(target.name==='arm64'&&llvmMingwPin().sha256!==auxiliary.toolchain.sha256)thr
 const engine=sdkContainerOption(process.env.NEXUS_CONTAINER_ENGINE).split('=')[1],jobs=sdkBuildJobs(process.env.NEXUS_BUILD_JOBS??availableParallelism());
 const source=repository,wine=path.join(source,'wine'),shader=path.join(source,'vkd3d'),fex=path.join(source,'FEX');
 const vkd3dProton=path.join(source,'vkd3d-proton');
+const vkd3dPatches=[inputs.vkd3dAllocator];
 const stateFile=path.join(work,'prepared.json'),build=path.join(work,'sdk-build');
 let graph,name,epoch,xml2SourceState;
 const xml2Lock=path.join(wine,'dlls/xgameruntime/cmake/xml2.lock.json');
@@ -52,7 +53,7 @@ if(!resume){
   run('git',['apply','--check',path.join(project,inputs.shader.file)],shader);
   run('git',['apply',path.join(project,inputs.shader.file)],shader);
   await prepareFexSource(fex,inputs.fex);
-  await prepareVkd3dAllocator(vkd3dProton,inputs.vkd3dAllocator);
+  await prepareVkd3dSource(vkd3dProton,vkd3dPatches);
   await fs.mkdir(path.join(wine,'include/nghttp2'));
   for(const header of Object.keys(auxiliary.headers))await fs.copyFile(path.join(aux,'components/nghttp2',header),path.join(wine,'include/nghttp2',header),fs.constants.COPYFILE_EXCL);
   await fs.mkdir(build);
@@ -83,7 +84,8 @@ for(const entry of graph.submodules){
   if(!['vkd3d','vkd3d-proton','FEX'].includes(match[2])&&run('git',['diff','--ignore-submodules=all','HEAD'],directory,{capture:true}).trim())throw Error('Prepared dependency source changed: '+match[2]);
 }
 await verifyPreparedFex(fex,inputs.fex);
-await verifyPreparedVkd3dAllocator(vkd3dProton,inputs.vkd3dAllocator);
+await verifyPreparedVkd3dSource(vkd3dProton,vkd3dPatches);
+await verifyVkd3dOcclusion(vkd3dProton,inputs.vkd3dOcclusion);
 const changed=run('git',['diff','--name-only','HEAD'],shader,{capture:true}).trim().split('\n').filter(Boolean).sort();
 if(changed.join(',')!==Object.keys(inputs.shader.expectedSources).sort().join(','))throw Error('Unexpected shader changes');
 for(const [file,expected]of Object.entries(inputs.shader.expectedSources))if(sha256(await fs.readFile(path.join(shader,file)))!==expected)throw Error('Shader source checksum mismatch');

@@ -18,6 +18,11 @@ test('allocator compatibility patch is bound to the exact graphics pin and files
         const copy=structuredClone(inputs);mutate(copy);assert.throws(()=>validateInputs(copy),/vkd3d-proton allocator/);
     }
 });
+test('upstream occluded-present fix requires the exact pin and swapchain checksum, not a local patch',()=>{
+    for(const mutate of [x=>delete x.vkd3dOcclusion,x=>x.vkd3dOcclusion.commit=x.modules.dxvk,x=>x.vkd3dOcclusion.file=x.vkd3dAllocator.file,x=>delete x.vkd3dOcclusion.swapchainSha256,x=>x.vkd3dOcclusion.swapchainSha256='latest']){
+        const copy=structuredClone(inputs);mutate(copy);assert.throws(()=>validateInputs(copy),/vkd3d-proton occlusion/);
+    }
+});
 test('CachyOS variant pins its actual source graph and supported architecture',()=>{
     assert.equal(inputs.variant.family,'nexus-cachyos');
     for(const mutate of [x=>x.variant.wine='main',x=>x.variant.sourceRepository='other/runtime',x=>x.variant.wineRepository='CachyOS/wine-cachyos',x=>x.variant.architectures.push('arm64'),x=>x.variant.prefixSchema=2,x=>x.variant.xgameruntime='latest']){

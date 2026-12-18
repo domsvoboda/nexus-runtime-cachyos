@@ -6,27 +6,31 @@
   "sdk": "registry.gitlab.steamos.cloud/proton/steamrt4/sdk/x86_64@sha256:6c1789cad862fd8ed9d46d71bbf8752bb7cb2336ab5e9680c0f0e3e7c88d77f1",
   "sdkArm64": "registry.gitlab.steamos.cloud/proton/steamrt4/sdk/arm64-llvm@sha256:3a8199ffdd54c51f47e1b0d059e6fe583745214043f1f8c2e2e18377e72a3776",
   "upstream": {
-    "proton": "7a94df49e4695fc101fd47d614166e69c43d9669",
-    "wine": "58d8daae063f41e9e0858b13a2c0a1244ed7041c",
-    "xgameruntime": "42b744227799f14170267156f324c0669ffa1dc5"
+    "proton": "9b2d233cff80aa4070bcd0b75eb784bee7d691e4",
+    "wine": "2f5e30a7f25bdfebfff2f224f9aec2787f1b559e",
+    "xgameruntime": "435a977d9777d120a00269cfbdf74c57927a9991"
   },
   "modules": {
-    "dxvk": "a78a467cadb22bee928904290cf8e7921b121851",
-    "vkd3d": "fed0c3418f815b0bc07533f6fc6f4aa06e8712c3",
-    "vkd3d-proton": "0bb64c56c8f0dcc11ecc0f6c56e00e4f7bd8d506"
+    "dxvk": "167f9de161a4f1b71a5e53f6202ac3d241952ae1",
+    "vkd3d": "3d463080636327108bfed063deb0e3dc80181362",
+    "vkd3d-proton": "91320c71a02fcd8852d427c73c8e7cd2351cdb14"
   },
   "vkd3dAllocator": {
-    "commit": "0bb64c56c8f0dcc11ecc0f6c56e00e4f7bd8d506",
+    "commit": "91320c71a02fcd8852d427c73c8e7cd2351cdb14",
     "file": "patches/vkd3d-proton-retro-allocator.patch",
     "sha256": "c8a88a390381a95d48e06fe450bab940fa813b887ba9b4953b1bbd76d15937ae",
     "originalSources": {
-      "libs/vkd3d/command.c": "45829650b34e6cfa5b2ecb4452f429d6489d70951ee6287d358ea5888a7417cb",
-      "libs/vkd3d/vkd3d_private.h": "8337d266101cf73498183ecaab397b65dba6242f66a81bee48687a49ee03c807"
+      "libs/vkd3d/command.c": "a256783fe1de393259818917c2b0ef1aed41f6204a505253453e93b3f6ad5f7e",
+      "libs/vkd3d/vkd3d_private.h": "c14b8431c50de7977268df2b653dd2441f1ebfe1a0a582e0e22825ee3042d175"
     },
     "expectedSources": {
-      "libs/vkd3d/command.c": "d01ce8743521026932ea9bf7bef06ed6861835000343e915b6ad400425afb664",
-      "libs/vkd3d/vkd3d_private.h": "f524354b4df5c824e293ff2f339d2e9f19b0b6ace73a461e739a175c85250850"
+      "libs/vkd3d/command.c": "7f0ebbf17a253db705a7a4ae6ad5131d1d8fdb1274085ab8d08b96c38b1ff657",
+      "libs/vkd3d/vkd3d_private.h": "3ea4abc7f7890518e825bcf46274ed98f59cff2018a8231d80f77df031737a51"
     }
+  },
+  "vkd3dOcclusion": {
+    "commit": "91320c71a02fcd8852d427c73c8e7cd2351cdb14",
+    "swapchainSha256": "f95f67150871968ab29d6394c627ff81eb782bdedc1578d518e8f613a9ecdedd"
   },
   "nghttp2": {
     "url": "https://github.com/nghttp2/nghttp2.git",
@@ -35,15 +39,15 @@
   },
   "shader": {
     "file": "patches/wine-hlsl-state-keywords.patch",
-    "sha256": "181e2708a9c95269bd89091c194d88dec5136d480be4ee9ef7c005f6abd91016",
-    "version": "2.1",
+    "sha256": "75e320cbccc60d841f8cad270d217d10fa049d0177d6e26f5914cb4983fc3b28",
+    "version": "2.2",
     "expectedSources": {
-      "libs/vkd3d-shader/hlsl.l": "4bcde7ac8e4e43ea848483ca78dce9be0c2bf431398a912f53d339c6581791d5"
+      "libs/vkd3d-shader/hlsl.l": "5c44d10c23b1cc578cd7e5be58106b17c64917a447479a2d8ee3273adb444466"
     }
   },
   "requiresBackendVersion": "0.2.13",
   "fex": {
-    "commit": "5285020de0b30dbdae7b44d0d83541af2d13d002",
+    "commit": "efe2bb7c63733a9b8682913441e592119a0d3863",
     "file": "patches/fex-overcommit-release-order.patch",
     "sha256": "78fdcc43c148c9eb85aad8f80eb1e161d29169c93b4e5d8d529559268a479bdd",
     "originalSha256": "93338457a4d2cc8701f697af97244f58d94ca614251add174ee98f8c4532d113",
@@ -53,8 +57,8 @@
   "compatibilitySources": {
     "runtime-compat/wine-launcher.c": "cf499d9d7ed65c68a1e069cb5f5f00b7c3d8c9474be60003c7f8e4b03ba9803c",
     "runtime-compat/playfab-session.h": "a7bf5c391f58314439925e4095c31b6e93776609c0563a5df0198012799b80e3",
-    "runtime-compat/playfab-session.c": "880ca84816027849eaac759242728c02222b578231879f9488460f5da06102f9",
-    "runtime-compat/nexus-cloud-saves.py": "3c461b2cd7c34f8bbeb7b3bd5d9d0dc0aa7aae2b9cf78af2339849175adf5954",
+    "runtime-compat/playfab-session.c": "9647028f17ba05e47b6ec24abc01dd39170735202b1f786b73561cb78b2940b1",
+    "runtime-compat/cloud-choice.h": "204aa64732a5b2545ee4c556fddd81586850e10ccab6c49a2eb43659618fe080",
     "runtime-compat/playfab-save-folder.def": "a6f34058988f103cda4ae4f8774683a3ccbdf146fcc54af750b12335fc08cf8a",
     "runtime-compat/playfab-save-folder.c": "fa63ceff1c77e2a1cdac5daae134ad46c29a20bf889208b5d73cfa808d53d56f",
     "runtime-compat/gaming-services-version.c": "3410efcc5c862085684323034b41131ce1bc6d44c36fb013ecc4b9dc197dd128",
@@ -64,11 +68,11 @@
     "family": "nexus-cachyos",
     "sourceRepository": "domsvoboda/nexus-runtime-cachyos",
     "wineRepository": "domsvoboda/nexus-wine-cachyos",
-    "cachyosProton": "26827b131c93a1ef9e29f27e0260f1051fccbff5",
-    "cachyosWine": "cd14106e4fc0f96006005b07985e49cc1517e9c0",
+    "cachyosProton": "250e3cbcf97a561da4198fb72f74b58d8d8cb442",
+    "cachyosWine": "2f5e30a7f25bdfebfff2f224f9aec2787f1b559e",
     "nexusProton": "a22a5197cc680f38eb8db222f78004cd98a884af",
-    "wine": "a5d4b1a6c143297c031f3b68975ee94157f49d18",
-    "xgameruntime": "42b744227799f14170267156f324c0669ffa1dc5",
+    "wine": "d2b4209f5522d1dbbe18c80fe7979968bc39fcaf",
+    "xgameruntime": "435a977d9777d120a00269cfbdf74c57927a9991",
     "architectures": [
       "x86_64"
     ],
