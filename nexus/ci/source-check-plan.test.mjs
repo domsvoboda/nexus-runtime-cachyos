@@ -261,13 +261,13 @@ test('source-only refuses unreviewed compiler invocations and reports omissions 
 test('the workflow defaults to noncompiling source-only checks and keeps the full plan manual-main only',async()=>{
   const workflow=await workflowText();
   assert.deepEqual(MODES,['full','source-only']);
-  assert.match(workflow,/branches: \[main, develop, 'feature\/\*\*', 'fix\/\*\*'\]/);
-  assert.match(workflow,/pull_request:\n    branches: \[main, develop\]/);
+  assert.ok(workflow.includes("cancel-in-progress: ${{ startsWith(github.ref, 'refs/pull/') }}"));
   assert.ok(!workflow.includes('[skip ci]')&&!workflow.includes('[skip-ci]'),'no skip-ci bypass');
   // Ordinary push/PR runs the noncompiling plan; the full plan is manual-main only.
   const pushBlock=workflow.slice(workflow.indexOf('  push:'),workflow.indexOf('  pull_request:'));
   const prBlock=workflow.slice(workflow.indexOf('  pull_request:'),workflow.indexOf('permissions:'));
-  for(const name of ['main','develop'])assert.ok(pushBlock.includes(name)&&prBlock.includes(name),'trigger keeps '+name);
+  assert.equal(pushBlock.trim(),'push:\n    branches: [main]');
+  assert.equal(prBlock.trim(),'pull_request:\n    branches: [main, develop]');
   // Event payloads enter only through GITHUB_EVENT_PATH. The workflow must not
   // interpolate any event field and must emit only the allowlisted mode output.
   assert.ok(!workflow.includes('${{ github.event'),'event payloads must not be interpolated');
