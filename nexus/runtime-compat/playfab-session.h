@@ -4,6 +4,13 @@
  */
 #ifndef NEXUS_PLAYFAB_SESSION_H
 #define NEXUS_PLAYFAB_SESSION_H
+#ifdef NEXUS_PGS_GDK
+#define PGS_CORE L"PlayFabCore.GDK.dll"
+#define PGS_NATIVE L"nexus_pgs_gdk_native.dll"
+#else
+#define PGS_CORE L"PlayFabCore.dll"
+#define PGS_NATIVE L"nexus_pgs_native.dll"
+#endif
 typedef struct NexusAsync NexusAsync;
 typedef struct NexusThreads NexusThreads;
 typedef void WINAPI NexusCompletion(NexusAsync *);

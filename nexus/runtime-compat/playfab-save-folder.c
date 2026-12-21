@@ -60,10 +60,10 @@ static BOOL CALLBACK load_sdk(INIT_ONCE *once, void *parameter, void **context)
     length = GetModuleFileNameW(self, path, 32768);
     if (!length || length >= 32768) { sdkResult = HRESULT_FROM_WIN32(ERROR_INSUFFICIENT_BUFFER); return TRUE; }
     slash = wcsrchr(path, L'\\');
-    if (!slash || (size_t)(slash - path) + 1 + wcslen(L"nexus_pgs_native.dll") >= 32768) {
+    if (!slash || (size_t)(slash - path) + 1 + wcslen(PGS_NATIVE) >= 32768) {
         sdkResult = E_INVALIDARG; return TRUE;
     }
-    wcscpy(slash + 1, L"nexus_pgs_native.dll");
+    wcscpy(slash + 1, PGS_NATIVE);
     /* Keep SDK loaded for async operations throughout this module's lifetime. */
     sdk = LoadLibraryExW(path, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
     if (!sdk) { sdkResult = HRESULT_FROM_WIN32(GetLastError()); return TRUE; }

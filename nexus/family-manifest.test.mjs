@@ -11,7 +11,7 @@ const identity={family:'nexus-cachyos',sourceRepository:'domsvoboda/nexus-runtim
 async function fixture(fn){
  const root=await fs.mkdtemp(path.join(project,'../.family-fixture-'));
  try{
-  const names=['proton','files/bin/wine','files/bin/wineserver','files/bin/wine.nexus-original',...['PlayFabGameSave.dll','gaming-services-version.exe','package-registration.exe'].map(n=>'files/share/xodus-nexus/compat/'+n),...['x86_64','i386'].flatMap(cpu=>['xgameruntime.dll','winhttp.dll','libnghttp2.dll'].map(n=>`files/lib/wine/${cpu}-windows/${n}`))];
+  const names=['proton','files/bin/wine','files/bin/wineserver','files/bin/wine.nexus-original',...['PlayFabGameSave.dll','PlayFabGameSave.GDK.dll','gaming-services-version.exe','package-registration.exe'].map(n=>'files/share/xodus-nexus/compat/'+n),...['x86_64','i386'].flatMap(cpu=>['xgameruntime.dll','winhttp.dll','libnghttp2.dll'].map(n=>`files/lib/wine/${cpu}-windows/${n}`))];
   for(const name of names){const file=path.join(root,name);await fs.mkdir(path.dirname(file),{recursive:true});await fs.writeFile(file,name,{mode:0o755});}
   await fs.mkdir(path.join(root,'files/share/default_pfx/dosdevices'),{recursive:true});
   await fs.writeFile(path.join(root,'XODUS_NEXUS_PATCH.json'),JSON.stringify({schema:1,sourceGraph:{proton:identity.sourceCommit},sourceLockSha256:identity.sourceLockSha256}));

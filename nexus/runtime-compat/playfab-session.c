@@ -44,7 +44,7 @@ static void note(const char *phase,HRESULT hr)
 static FARPROC sdk_proc(const char *name) { return sdkModule?GetProcAddress(sdkModule,name):NULL; }
 static HRESULT bind_session(HMODULE sdk)
 {
-    HMODULE core=GetModuleHandleW(L"PlayFabCore.dll"),runtime=GetModuleHandleW(L"xgameruntime.dll");
+    HMODULE core=GetModuleHandleW(PGS_CORE),runtime=GetModuleHandleW(L"xgameruntime.dll");
     HRESULT (WINAPI *query)(const GUID *,const GUID *,void **);
     HRESULT hr;
     if(threads) return S_OK;
@@ -160,7 +160,7 @@ static HRESULT install_callbacks(void)
 HRESULT nexus_session_initialized(HMODULE sdk)
 {
     BOOLEAN grts=TRUE;
-    HMODULE core=GetModuleHandleW(L"PlayFabCore.dll");
+    HMODULE core=GetModuleHandleW(PGS_CORE);
     HRESULT (WINAPI *available)(BOOLEAN*)=core?(void*)GetProcAddress(core,"PFPlatformIsGRTSAvailable"):NULL;
     HKEY key;DWORD force=0,size=sizeof(force),type=0;
     if(!RegOpenKeyExW(HKEY_LOCAL_MACHINE,L"SOFTWARE\\Microsoft\\GamingServices",0,KEY_READ,&key)) {

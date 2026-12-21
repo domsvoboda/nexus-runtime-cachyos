@@ -34,7 +34,7 @@ for(const [arch,hash] of Object.entries(auxiliary.libraries)){
   await fs.writeFile(path.join(files,'lib/wine',arch+'-windows/libnghttp2.dll'),bytes,{flag:'wx'});
 }
 const compat=path.join(files,'share/xodus-nexus/compat');await fs.mkdir(compat,{recursive:true});
-for(const name of ['PlayFabGameSave.dll','gaming-services-version.exe','wine-launcher']){
+for(const name of ['PlayFabGameSave.dll','PlayFabGameSave.GDK.dll','gaming-services-version.exe','wine-launcher']){
   const bytes=await fs.readFile(path.join(aux,'components',name));
   if(sha256(bytes)!==auxiliary.compatibility[name])throw Error('Compatibility checksum mismatch');
   if(name==='wine-launcher'){
