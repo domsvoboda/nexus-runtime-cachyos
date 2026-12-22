@@ -17,7 +17,7 @@ export async function verifyAuxiliary(directory,inputs,target=targets.x86_64){
     const pin=llvmMingwPin({NEXUS_LLVM_MINGW_URL:manifest.toolchain?.url,NEXUS_LLVM_MINGW_SHA256:manifest.toolchain?.sha256});
     if(Object.keys(manifest.toolchain).length!==2||pin.url!==manifest.toolchain.url)throw Error('Unpinned auxiliary toolchain');
   }else if(manifest.toolchain!==undefined)throw Error('Unexpected auxiliary toolchain');
-  const layouts=[['headers',['nghttp2.h','nghttp2ver.h'],name=>'components/nghttp2/'+name],['libraries',target.peArchitectures,name=>'components/'+name+'/libnghttp2.dll'],['compatibility',['PlayFabGameSave.dll','gaming-services-version.exe','wine-launcher'],name=>'components/'+name]];
+  const layouts=[['headers',['nghttp2.h','nghttp2ver.h'],name=>'components/nghttp2/'+name],['libraries',target.peArchitectures,name=>'components/'+name+'/libnghttp2.dll'],['compatibility',['PlayFabGameSave.dll','PlayFabGameSave.GDK.dll','gaming-services-version.exe','wine-launcher'],name=>'components/'+name]];
   for(const [group,names,file]of layouts){
     if(Object.keys(manifest[group]||{}).sort().join(',')!==[...names].sort().join(','))throw Error('Wrong auxiliary group: '+group);
     for(const name of names){

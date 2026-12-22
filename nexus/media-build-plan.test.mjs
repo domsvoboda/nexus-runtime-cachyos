@@ -35,7 +35,7 @@ test('actual auxiliary admission requires both ABIs, exact hashes and matching E
     const manifest={schema:1,inputsSha256:hash(await fs.readFile(new URL('./inputs.lock.json',import.meta.url))),source:inputs.nghttp2,headers:{},libraries:{},compatibility:{}};
     for(const name of ['nghttp2.h','nghttp2ver.h'])manifest.headers[name]=await write('components/nghttp2/'+name,Buffer.from(name));
     for(const name of ['x86_64','i386'])manifest.libraries[name]=await write('components/'+name+'/libnghttp2.dll',Buffer.from(name));
-    for(const name of ['PlayFabGameSave.dll','gaming-services-version.exe','wine-launcher'])manifest.compatibility[name]=await write('components/'+name,Buffer.from(name));
+    for(const name of ['PlayFabGameSave.dll','PlayFabGameSave.GDK.dll','gaming-services-version.exe','wine-launcher'])manifest.compatibility[name]=await write('components/'+name,Buffer.from(name));
     await write('auxiliary.json',JSON.stringify(manifest));
     const media={version:lock.version,source:lock.url,sourceSha256:lock.sha256,maxGlibc:'2.35',architectures:{}};
     for(const [triplet,elfClass,machine]of [['x86_64-linux-gnu',2,62],['i386-linux-gnu',1,3]]){

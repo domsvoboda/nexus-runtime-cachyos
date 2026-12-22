@@ -45,8 +45,10 @@ static size_t rva(const unsigned char *p, size_t size, size_t sections, unsigned
     return SIZE_MAX;
 }
 /* 1: original SDK, 2: adapter. Unknown exports/ordinals remain unsupported. */
-static int sdk_contract(int fd)
+static int sdk_contract(int fd, int gdk)
 {
+    const char *const *expected = gdk ? pgs_gdk_exports : pgs_exports;
+    unsigned total = (gdk ? sizeof(pgs_gdk_exports) : sizeof(pgs_exports)) / sizeof(*expected);
     struct stat st;
     unsigned char *p;
     size_t pe, optional, sections, exports, names, ordinals, functions;
@@ -64,25 +66,25 @@ static int sdk_contract(int fd)
     if (n < 120 || !range(size, optional, n) || u16(p + optional) != 0x20b ||
         u32(p + optional + 108) < 1 || !range(size, sections, (size_t)count * 40)) goto done;
     exports = rva(p, size, sections, count, u32(p + optional + 112), 40);
-    if (exports == SIZE_MAX || u32(p + exports + 20) != PGS_EXPORT_COUNT ||
-        u32(p + exports + 24) != PGS_EXPORT_COUNT || u32(p + exports + 16) != 1) goto done;
-    names = rva(p, size, sections, count, u32(p + exports + 32), PGS_EXPORT_COUNT * 4);
-    ordinals = rva(p, size, sections, count, u32(p + exports + 36), PGS_EXPORT_COUNT * 2);
-    functions = rva(p, size, sections, count, u32(p + exports + 28), PGS_EXPORT_COUNT * 4);
+    if (exports == SIZE_MAX || u32(p + exports + 20) != total ||
+        u32(p + exports + 24) != total || u32(p + exports + 16) != 1) goto done;
+    names = rva(p, size, sections, count, u32(p + exports + 32), total * 4);
+    ordinals = rva(p, size, sections, count, u32(p + exports + 36), total * 2);
+    functions = rva(p, size, sections, count, u32(p + exports + 28), total * 4);
     if (names == SIZE_MAX || ordinals == SIZE_MAX || functions == SIZE_MAX) goto done;
-    for (unsigned i = 0; i < PGS_EXPORT_COUNT; ++i) {
-        size_t length = strlen(pgs_exports[i]) + 1;
+    for (unsigned i = 0; i < total; ++i) {
+        size_t length = strlen(expected[i]) + 1;
         size_t name = rva(p, size, sections, count, u32(p + names + i * 4), length);
-        if (name == SIZE_MAX || memcmp(p + name, pgs_exports[i], length) ||
+        if (name == SIZE_MAX || memcmp(p + name, expected[i], length) ||
             u16(p + ordinals + i * 2) != i || !u32(p + functions + i * 4)) goto done;
         /* A proxy has the same public exports as the SDK. Never preserve it
          * as the original: its forwards would recursively load itself. */
         uint32_t function = u32(p + functions + i * 4), start = u32(p + optional + 112);
         if (function >= start && function - start < u32(p + optional + 116)) {
-            static const char prefix[] = "nexus_pgs_native.";
-            size_t forward = rva(p, size, sections, count, function, sizeof(prefix) - 1);
+            const char *prefix = gdk ? "nexus_pgs_gdk_native." : "nexus_pgs_native.";
+            size_t forward = rva(p, size, sections, count, function, strlen(prefix));
             if (forward == SIZE_MAX) goto done;
-            if (!strncasecmp((const char *)p + forward, prefix, sizeof(prefix) - 1)) adapter = 1;
+            if (!strncasecmp((const char *)p + forward, prefix, strlen(prefix))) adapter = 1;
         }
     }
     ok = adapter ? 2 : 1;
@@ -169,14 +171,48 @@ static int same_file(int a, int b)
     return 1;
 }
 static unsigned staged;
-static int stagedFds[64];
-static int visit(int directory, const char *path, int proxy, unsigned depth)
+enum { MAX_STAGED = 64 };
+static int stagedFds[MAX_STAGED];
+struct selection { unsigned families, adapters, collisions, count[2]; };
+/* Package-only directories can be linked as a unit, without any stageable
+ * directory entry in the private view. Inspect inherited SDK FDs, not link
+ * targets. An ordinary mapped SDK is not evidence of an active adapter. */
+static unsigned mapped_adapters(const char *map)
+{
+    static const char *const names[] = { "PlayFabGameSave.dll", "PlayFabGameSave.GDK.dll" };
+    unsigned adapters = 0;
+    for (const char *item = map; item && *item;) {
+        const char *end = strchr(item, '|'); if (!end) end = item + strlen(item);
+        const char *colon;
+        int fd = parse_fd(item, &colon);
+        if (fd >= 0 && end - colon > 7 && !strncmp(colon + 1, "\\??\\Z:", 6) &&
+            (colon[7] == '\\' || colon[7] == '/')) {
+            const char *name = end;
+            while (name > colon + 7 && name[-1] != '\\' && name[-1] != '/') --name;
+            for (unsigned gdk = 0; gdk < 2; ++gdk) {
+                size_t len = strlen(names[gdk]);
+                if ((size_t)(end - name) == len && !strncasecmp(name, names[gdk], len) &&
+                    sdk_contract(fd, gdk) == 2) adapters |= 1u << gdk;
+            }
+        }
+        item = *end ? end + 1 : end;
+    }
+    return adapters;
+}
+/* selected = -1 validates the complete locked view without replacing any
+ * files. The write pass stages just the selected ABI, regardless of order. */
+static int visit(int directory, const char *path, const int proxies[2], unsigned depth,
+                 struct selection *plan, int selected)
 {
     if (depth > 64) return -1;
-    DIR *dir = fdopendir(dup(directory));
-    if (!dir) return -1;
-    struct dirent *item; int result = 0;
-    while ((item = readdir(dir))) {
+    int scan = openat(directory, ".", O_DIRECTORY | O_CLOEXEC);
+    if (scan < 0) return -1;
+    DIR *dir = fdopendir(scan);
+    if (!dir) { close(scan); return -1; }
+    struct dirent *item; int result = 0; unsigned localFamilies = 0;
+    for (;;) {
+        errno = 0;
+        if (!(item = readdir(dir))) { if (errno) result = -1; break; }
         if (!strcmp(item->d_name, ".") || !strcmp(item->d_name, "..")) continue;
         struct stat st;
         if (fstatat(directory, item->d_name, &st, AT_SYMLINK_NOFOLLOW)) { result = -1; break; }
@@ -184,37 +220,50 @@ static int visit(int directory, const char *path, int proxy, unsigned depth)
             int child = openat(directory, item->d_name, O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
             char *childPath = NULL;
             if (child < 0 || asprintf(&childPath, "%s/%s", path, item->d_name) < 0) result = -1;
-            else result = visit(child, childPath, proxy, depth + 1);
+            else result = visit(child, childPath, proxies, depth + 1, plan, selected);
             if (child >= 0) close(child);
             free(childPath);
             if (result) break;
-        } else if (!strcasecmp(item->d_name, "PlayFabGameSave.dll")) {
+        } else if (!strcasecmp(item->d_name, "PlayFabGameSave.dll") || !strcasecmp(item->d_name, "PlayFabGameSave.GDK.dll")) {
+            int gdk = !strcasecmp(item->d_name, "PlayFabGameSave.GDK.dll");
+            if (selected >= 0 && gdk != selected) continue;
+            const char *native = gdk ? "nexus_pgs_gdk_native.dll" : "nexus_pgs_native.dll";
+            int proxy = proxies[gdk];
             char *sdkPath = NULL;
             if (asprintf(&sdkPath, "%s/%s", path, item->d_name) < 0) { result = -1; break; }
             int mapped = mapped_fd(getenv("WINE_DLL_FILE_MAP"), sdkPath);
             int source = mapped < 0 ? openat(directory, item->d_name, O_RDONLY | O_CLOEXEC | O_NONBLOCK) : mapped;
-            int contract = source >= 0 ? sdk_contract(source) : 0;
+            int contract = source >= 0 ? sdk_contract(source, gdk) : 0;
             int adapter = contract == 2;
             if (contract) {
                 /* Backend launch views link unchanged package files. Read
                  * the owner's alias, then replace only the private link. */
-                int alias = openat(directory, "nexus_pgs_native.dll", O_RDONLY | O_NONBLOCK | O_CLOEXEC);
-                if (staged == 64) result = -1;
+                int alias = openat(directory, native, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+                int aliasError = errno;
+                if (staged == MAX_STAGED || proxy < 0 || sdk_contract(proxy, gdk) != 2) result = -1;
                 else if (alias >= 0) {
                     int current = openat(directory, item->d_name, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
-                    if (sdk_contract(alias) != 1 || current < 0 || sdk_contract(current) != 2 ||
+                    if (sdk_contract(alias, gdk) != 1 || current < 0 || sdk_contract(current, gdk) != 2 ||
                         (!adapter && !same_file(source, alias))) result = -1;
-                    else if (copy_fd(alias, directory, "nexus_pgs_native.dll") ||
-                        copy_fd(proxy, directory, item->d_name)) result = -1;
                     if (current >= 0) close(current);
                 } else if (adapter) {
-                    fprintf(stderr, "Nexus runtime: original PlayFab SDK is missing; restore the game's original PlayFabGameSave.dll before launching.\n");
+                    fprintf(stderr, "Nexus runtime: original PlayFab SDK is missing; restore the game's original %s before launching.\n", item->d_name);
                     result = -1;
-                } else if (errno != ENOENT || copy_fd(source, directory, "nexus_pgs_native.dll") ||
-                    copy_fd(proxy, directory, item->d_name)) result = -1;
+                } else if (aliasError != ENOENT) result = -1;
+                if (!result && selected < 0) {
+                    unsigned bit = 1u << gdk;
+                    plan->families |= bit;
+                    if (adapter) plan->adapters |= bit;
+                    if (localFamilies & bit) plan->collisions |= bit;
+                    localFamilies |= bit;
+                    if (plan->count[gdk] <= MAX_STAGED) ++plan->count[gdk];
+                } else if (!result) {
+                    if (copy_fd(alias >= 0 ? alias : source, directory, native) ||
+                        copy_fd(proxy, directory, item->d_name)) result = -1;
+                    else stagedFds[staged++] = mapped;
+                }
                 if (alias >= 0) close(alias);
-                if (!result) stagedFds[staged++] = mapped;
-            } else fprintf(stderr, "Nexus runtime: unsupported PlayFab SDK export contract; left unchanged.\n");
+            } else if (selected < 0) fprintf(stderr, "Nexus runtime: unsupported PlayFab SDK export contract; left unchanged.\n");
             if (mapped < 0 && source >= 0) close(source);
             free(sdkPath);
             if (result) break;
@@ -401,6 +450,7 @@ int main(int argc, char **argv)
     int bootstrap = argc > 1 && !host_path(argv[1], host, sizeof(host)) &&
         !lstat(host, &executable) && S_ISREG(executable.st_mode) && getenv("WINE_DLL_FILE_MAP");
     if (bootstrap && (registration(binary, loader, host) || version_override(binary, loader))) return 70;
+    int selected = 0;
     if (bootstrap && strcmp(getenv("NEXUS_PLAYFAB_ADAPTER") ? getenv("NEXUS_PLAYFAB_ADAPTER") : "", "0")) {
         char *view = strdup(host); if (!view) return 70;
         char *cursor = strrchr(view, '/');
@@ -422,11 +472,35 @@ int main(int argc, char **argv)
                      * owner-only-write temporary view before staging. */
                     if (fchmod(dir, 0700)) { perror("Nexus runtime private view"); return 70; }
                     int lock = openat(dir, ".nexus-pgs-lock", O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC, 0600);
-                    int proxy = open(proxyPath, O_RDONLY | O_CLOEXEC);
-                    if (lock < 0 || proxy < 0 || flock(lock, LOCK_EX) || visit(dir, view, proxy, 0)) {
+                    int proxies[2];
+                    proxies[0] = open(proxyPath, O_RDONLY | O_CLOEXEC);
+                    if (snprintf(proxyPath, sizeof(proxyPath), "%s/../share/xodus-nexus/compat/PlayFabGameSave.GDK.dll", binary) >= (int)sizeof(proxyPath)) return 70;
+                    proxies[1] = open(proxyPath, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+                    struct selection plan = {0};
+                    if (lock < 0 || proxies[0] < 0 || flock(lock, LOCK_EX) || visit(dir, view, proxies, 0, &plan, -1)) {
                         fprintf(stderr, "Nexus runtime: PlayFab staging failed; refusing a partial launch.\n"); return 70;
                     }
-                    close(proxy); close(lock);
+                    /* XGameRuntime accepts only one distinct shutdown callback
+                     * per process. Preserve the legacy path for mixed trees. */
+                    selected = plan.families == 2;
+                    plan.adapters |= mapped_adapters(getenv("WINE_DLL_FILE_MAP"));
+                    if ((plan.adapters | (plan.families ? 1u << selected : 0)) == 3) {
+                        fprintf(stderr, "Nexus runtime: mixed PlayFab view already exposes a conflicting adapter; refusing dual adapters.\n"); return 70;
+                    }
+                    if (plan.collisions & (1u << selected)) {
+                        fprintf(stderr, "Nexus runtime: multiple SDKs would overwrite one native alias; no PlayFab files staged.\n"); return 70;
+                    }
+                    if (plan.count[selected] > MAX_STAGED) {
+                        fprintf(stderr, "Nexus runtime: too many SDKs; no PlayFab files staged.\n"); return 70;
+                    }
+                    if (plan.families == 3) {
+                        fprintf(stderr, "Nexus runtime: mixed PlayFab SDKs; staging legacy only, leaving GDK unchanged.\n");
+                    }
+                    if (plan.families && visit(dir, view, proxies, 0, &plan, selected)) {
+                        fprintf(stderr, "Nexus runtime: PlayFab staging failed; refusing a partial launch.\n"); return 70;
+                    }
+                    if (proxies[1] >= 0) close(proxies[1]);
+                    close(proxies[0]); close(lock);
                 }
                 if (dir >= 0) close(dir);
                 break;
@@ -438,7 +512,8 @@ int main(int argc, char **argv)
     if (staged) {
         filter_map("WINE_DLL_FILE_MAP"); filter_map("WINE_EXE_FILE_MAP");
         const char *old = getenv("WINEDLLOVERRIDES"); char *overrides;
-        if (asprintf(&overrides, "%s%splayfabgamesave=n;nexus_pgs_native=n", old ? old : "", old && *old ? ";" : "") < 0 ||
+        if (asprintf(&overrides, "%s%s%s", old ? old : "", old && *old ? ";" : "",
+                selected ? "playfabgamesave.gdk=n;nexus_pgs_gdk_native=n" : "playfabgamesave=n;nexus_pgs_native=n") < 0 ||
             setenv("WINEDLLOVERRIDES", overrides, 1)) return 70;
         free(overrides);
     }

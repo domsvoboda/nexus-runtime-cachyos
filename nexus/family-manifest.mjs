@@ -27,7 +27,7 @@ export async function writeFamilyManifest(runtime,{family,sourceRepository,sourc
   }
   await scan(root);
   const critical=['proton','files/bin/wine','files/bin/wineserver','files/bin/wine.nexus-original','XODUS_NEXUS_PATCH.json',
-    ...['PlayFabGameSave.dll','gaming-services-version.exe','package-registration.exe'].map(n=>'files/share/xodus-nexus/compat/'+n),
+    ...['PlayFabGameSave.dll','PlayFabGameSave.GDK.dll','gaming-services-version.exe','package-registration.exe'].map(n=>'files/share/xodus-nexus/compat/'+n),
     ...['x86_64','i386'].flatMap(cpu=>['xgameruntime.dll','winhttp.dll','libnghttp2.dll'].map(n=>`files/lib/wine/${cpu}-windows/${n}`))];
   for(const file of critical)if(!files[file])throw Error('Managed launch payload incomplete: '+file);
   if(!(await fs.lstat(path.join(root,'files/share/default_pfx'))).isDirectory())throw Error('Managed default prefix is not a real directory');

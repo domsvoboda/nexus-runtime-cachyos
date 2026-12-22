@@ -14,17 +14,30 @@ export async function buildCompatibility(output) {
   if (names.length !== 40 || names.some((item, i) => Number(item[2]) !== i + 1) ||
       names.map(item => item[1]).join() !== names.map(item => item[1]).sort().join())
     throw new Error('Unsupported SDK export contract');
+  // The GDK ABI inserts one export at ordinal 19, shifting the remainder.
+  const extra = 'PFGameSaveFilesSetForceInprocForDebug';
+  const gdk = names.map(item => item[1]);
+  gdk.splice(18, 0, extra);
+  const gdkDef = path.join(output, 'playfab-gdk.def');
+  const lines = definition.replace('LIBRARY PlayFabGameSave', 'LIBRARY "PlayFabGameSave.GDK.dll"')
+    .replaceAll('nexus_pgs_native.', 'nexus_pgs_gdk_native.')
+    .replace(/ @(\d+)$/gm, (_, n) => ` @${+n >= 19 ? +n + 1 : n}`).split('\n');
+  lines.splice(lines.findIndex(line => line.endsWith(' @20')), 0, `${extra}=nexus_pgs_gdk_native.${extra} @19`);
+  await fs.writeFile(gdkDef, lines.join('\n'));
+  const table = (name, list) => `static const char *const ${name}[] = {\n` +
+    list.map(item => `  "${item}"`).join(',\n') + '\n};\n';
   await fs.writeFile(path.join(output, 'pgs-exports.h'),
-    `#define PGS_EXPORT_COUNT ${names.length}\nstatic const char *const pgs_exports[] = {\n` +
-    names.map(item => `  "${item[1]}"`).join(',\n') + '\n};\n');
+    table('pgs_exports', names.map(item => item[1])) + table('pgs_gdk_exports', gdk));
   const env = { ...process.env };
   for (const key of ['LD_LIBRARY_PATH', 'LD_PRELOAD', 'CPATH', 'LIBRARY_PATH']) delete env[key];
   const run = (command, args) => execFileSync(command, args, { env, stdio: 'inherit' });
-  run('x86_64-w64-mingw32-gcc', [...windowsTarget, '-shared', '-O2', '-Wall', '-Wextra', '-Werror',
-    '-I', output,
-    '-Wl,--no-insert-timestamp', '-o', path.join(output, 'PlayFabGameSave.dll'),
-    path.join(source, 'playfab-save-folder.c'), path.join(source, 'playfab-session.c'),
-    path.join(source, 'playfab-save-folder.def'), '-lgdi32']);
+  for (const isGdk of [false, true]) {
+    run('x86_64-w64-mingw32-gcc', [...windowsTarget, '-shared', '-O2', '-Wall', '-Wextra', '-Werror',
+      '-I', output, ...(isGdk ? ['-DNEXUS_PGS_GDK'] : []),
+      '-Wl,--no-insert-timestamp', '-o', path.join(output, isGdk ? 'PlayFabGameSave.GDK.dll' : 'PlayFabGameSave.dll'),
+      path.join(source, 'playfab-save-folder.c'), path.join(source, 'playfab-session.c'),
+      isGdk ? gdkDef : path.join(source, 'playfab-save-folder.def'), '-lgdi32']);
+  }
   run('gcc', ['-O2', '-Wall', '-Wextra', '-Werror', '-I', output,
     '-o', path.join(output, 'wine-launcher'), path.join(source, 'wine-launcher.c')]);
   run('x86_64-w64-mingw32-gcc', [...windowsTarget, '-O2', '-Wall', '-Wextra', '-Werror', '-Wl,--no-insert-timestamp',
@@ -35,7 +48,7 @@ export async function buildCompatibility(output) {
       throw new Error('Wine runtime shim must remain compatible with glibc <= 2.35');
   }
   const hashes = {};
-  for (const name of ['PlayFabGameSave.dll', 'wine-launcher', 'gaming-services-version.exe'])
+  for (const name of ['PlayFabGameSave.dll', 'PlayFabGameSave.GDK.dll', 'wine-launcher', 'gaming-services-version.exe'])
     hashes[name] = createHash('sha256').update(await fs.readFile(path.join(output, name))).digest('hex');
   await fs.copyFile(path.join(source, '../LICENSE'), path.join(output, 'runtime-compat-LICENSE'));
   return hashes;

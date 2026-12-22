@@ -8,7 +8,7 @@
   "upstream": {
     "proton": "9b2d233cff80aa4070bcd0b75eb784bee7d691e4",
     "wine": "2f5e30a7f25bdfebfff2f224f9aec2787f1b559e",
-    "xgameruntime": "435a977d9777d120a00269cfbdf74c57927a9991"
+    "xgameruntime": "a3fc3e6f6bdd915446b574f3baef78fc49c8af99"
   },
   "modules": {
     "dxvk": "167f9de161a4f1b71a5e53f6202ac3d241952ae1",
@@ -55,12 +55,12 @@
   },
   "requiresLauncherVersion": "0.4.1",
   "compatibilitySources": {
-    "runtime-compat/wine-launcher.c": "cf499d9d7ed65c68a1e069cb5f5f00b7c3d8c9474be60003c7f8e4b03ba9803c",
-    "runtime-compat/playfab-session.h": "a7bf5c391f58314439925e4095c31b6e93776609c0563a5df0198012799b80e3",
-    "runtime-compat/playfab-session.c": "9647028f17ba05e47b6ec24abc01dd39170735202b1f786b73561cb78b2940b1",
+    "runtime-compat/wine-launcher.c": "466dc98b5b1f562d5b4cad6c682da0bb6b615703d635fb385f089b91f18038b4",
+    "runtime-compat/playfab-session.h": "cf6ddfce4ba85c4dc2cfb93d6bfe46f7781ee1304046d8b3d150cbf94d8e12af",
+    "runtime-compat/playfab-session.c": "2b6f5d60520a1bd9c416d58c0df73e9e7b911931b3be6b248a8211b8db29473b",
     "runtime-compat/cloud-choice.h": "204aa64732a5b2545ee4c556fddd81586850e10ccab6c49a2eb43659618fe080",
     "runtime-compat/playfab-save-folder.def": "a6f34058988f103cda4ae4f8774683a3ccbdf146fcc54af750b12335fc08cf8a",
-    "runtime-compat/playfab-save-folder.c": "fa63ceff1c77e2a1cdac5daae134ad46c29a20bf889208b5d73cfa808d53d56f",
+    "runtime-compat/playfab-save-folder.c": "9684acac68e1ab56afb3d5f50c46327aa7cd4ca926a4d880fec27491eb5c4bb1",
     "runtime-compat/gaming-services-version.c": "3410efcc5c862085684323034b41131ce1bc6d44c36fb013ecc4b9dc197dd128",
     "runtime-compat/package-registration.c": "82246b89382c76fee31f0d5765c0129f1bcf41db66b425fc38a1a017553a12ca"
   },
@@ -71,8 +71,8 @@
     "cachyosProton": "250e3cbcf97a561da4198fb72f74b58d8d8cb442",
     "cachyosWine": "2f5e30a7f25bdfebfff2f224f9aec2787f1b559e",
     "nexusProton": "a22a5197cc680f38eb8db222f78004cd98a884af",
-    "wine": "d2b4209f5522d1dbbe18c80fe7979968bc39fcaf",
-    "xgameruntime": "435a977d9777d120a00269cfbdf74c57927a9991",
+    "wine": "67786bbdea53305ab99127fb21b0399e939b3342",
+    "xgameruntime": "a3fc3e6f6bdd915446b574f3baef78fc49c8af99",
     "architectures": [
       "x86_64"
     ],
