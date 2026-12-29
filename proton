@@ -2675,6 +2675,15 @@ class Session:
         return subprocess.call(args, env=local_env, stderr=self.log_file, stdout=self.log_file)
 
     def run(self):
+        try:
+            package = save_package(sys.argv[2:], self.env)
+            if package:
+                result = run_save_package(self, package, sys.argv[3:] + self.cmdlineappend)
+                if result is not None:
+                    return result
+        except (OSError, ValueError, subprocess.SubprocessError):
+            log('Cloud save preparation failed; local files were retained.')
+            return 1
         if shutil.which('steam-runtime-launcher-interface-0') is not None:
             adverb = ['steam-runtime-launcher-interface-0', 'proton']
         else:
@@ -2736,6 +2745,222 @@ class Session:
                 remote_debug_proc.communicate()
 
         return rc
+
+def save_package(args, env):
+    # This release supports only the verified x64 GUI package. Leave other
+    # titles and ordinary local launches on the existing Proton path.
+    if not args or env.get('XODUS_SAVE_SYNC') != 'auto' or not env.get('XODUS_SOCKET') or env.get('XODUS_FORCE_OFFLINE') == '1':
+        return None
+    import hashlib
+    from pathlib import Path
+    name = args[0].replace('\\', '/')
+    if name[:3].lower() == 'z:/':
+        name = name[2:]
+    exe = Path(name)
+    if not exe.is_absolute() or not name.lower().endswith('/binaries/wingdk/xgame.exe'):
+        return None
+    view = exe.parents[2]
+    leaf = 'MicrosoftGame.config'
+    config = view/leaf
+    flags = os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW
+    try:
+        if config.is_symlink():
+            # Only the single absolute sibling link in the backend's private
+            # launch view is supported. Never follow a second link.
+            info = view.lstat()
+            raw = os.readlink(config)
+            target = Path(raw)
+            if (not view.name.startswith('.xodus-chain-') or not stat.S_ISDIR(info.st_mode)
+                    or info.st_uid != os.geteuid() or info.st_mode & 0o777 != 0o700
+                    or view.resolve(strict=True) != view or not target.is_absolute()
+                    or str(target) != raw or target.name != leaf or target.parent.parent != view.parent
+                    or target.parent == view or target.parent.name in ('', '.', '..')):
+                return None
+            directory = os.open(target.parent, os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW)
+            try:
+                with os.fdopen(os.open(leaf, flags, dir_fd=directory), 'rb') as f:
+                    if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+                        return None
+                    data = f.read(2400)
+                if os.readlink(config) != raw:
+                    return None
+            finally:
+                os.close(directory)
+        else:
+            with os.fdopen(os.open(config, flags), 'rb') as f:
+                if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+                    return None
+                data = f.read(2400)
+        if hashlib.sha256(data).hexdigest() != '7c57a88543bc67d53cb828dfba31fdd9222595c3c88e1543c6f1569b8e09713a':
+            return None
+    except (OSError, ValueError):
+        return None
+    with os.fdopen(os.open(exe, flags), 'rb') as f:
+        if not stat.S_ISREG(os.fstat(f.fileno()).st_mode) or f.read(2) != b'MZ':
+            raise ValueError()
+        f.seek(60)
+        offset = f.read(4)
+        if len(offset) != 4:
+            raise ValueError()
+        f.seek(int.from_bytes(offset, 'little'))
+        pe = f.read(94)
+        if len(pe) != 94 or pe[:6] != b'PE\0\0\x64\x86' or pe[24:26] != b'\x0b\x02' or pe[92:] != b'\x02\x00':
+            raise ValueError()
+    return 'Z:' + name.replace('/', '\\')
+
+
+def save_mounts(stack, prefix):
+    # Open components below a trusted prefix. Never create through a symlink,
+    # silently traverse another mount or replace an existing save tree.
+    def own(fd):
+        stack.callback(os.close, fd)
+        info = os.fstat(fd)
+        if info.st_uid != os.getuid() or info.st_mode & stat.S_IWOTH:
+            raise PermissionError()
+        return fd
+
+    flags = os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+    libc = CDLL(None, use_errno=True)
+    def child(parent, name, create=False, mode=flags, keep=True):
+        if create:
+            try:
+                os.mkdir(name, 0o700, dir_fd=parent)
+            except FileExistsError:
+                pass
+        # openat2: RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS | RESOLVE_NO_XDEV
+        how = (c_int64 * 3)(mode, 0, 0x0d)
+        fd = libc.syscall(437, parent, os.fsencode(name), addressof_ptr(how), sizeof(how))
+        if fd < 0:
+            raise OSError(get_errno(), 'Invalid cloud save path')
+        if keep:
+            return own(fd)
+        info = os.fstat(fd)
+        if info.st_uid != os.getuid() or info.st_mode & (0o077 if stat.S_ISDIR(info.st_mode) else 0o022):
+            os.close(fd)
+            raise PermissionError()
+        return fd
+
+    if platform.machine() != 'x86_64':
+        raise OSError()
+    from ctypes import byref as addressof_ptr
+    prefix = os.path.abspath(prefix)
+    root = own(os.open(prefix, flags))
+    options = ['/usr/bin/bwrap', '--die-with-parent', '--dev-bind', '/', '/']
+    descriptors = []
+    def bind(fd, path):
+        descriptors.append(fd)
+        options.extend(['--bind-fd', str(fd), path])
+
+    # Share Wine's exact fcntl lock (runner -k and -w), but not its socket.
+    # No previously running server can satisfy this package's Win32 opens.
+    st = os.fstat(root)
+    server = '/tmp/.wine-%u/server-%x-%x' % (os.getuid(), st.st_dev, st.st_ino)
+    base = own(os.open(os.path.dirname(server), flags))
+    directory = child(base, os.path.basename(server))
+    lock = child(directory, 'lock', mode=os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK)
+    if not stat.S_ISREG(os.fstat(lock).st_mode) or os.fstat(lock).st_nlink != 1:
+        raise PermissionError()
+    fcntl.lockf(lock, fcntl.LOCK_EX | fcntl.LOCK_NB, 1)
+    fcntl.lockf(lock, fcntl.LOCK_UN, 1)
+    options.extend(['--perms', '0700', '--tmpfs', server])
+    bind(lock, server + '/lock')
+
+    path, parent = prefix, root
+    for component in ('drive_c', 'users', 'steamuser', 'Saved Games', '2K', 'BioShock Infinite'):
+        if any(n.casefold() == component.casefold() and n != component for n in os.listdir(parent)):
+            raise PermissionError()
+        parent = child(parent, component, component in ('Saved Games', '2K', 'BioShock Infinite'))
+        path = os.path.join(path, component)
+        if component != 'BioShock Infinite':
+            bind(parent, path)  # pin ancestors without hiding any siblings
+        if component == 'drive_c':
+            drive = parent
+    # Never adopt or hide pre-existing local progress. Keep the ordinary
+    # local game path only if there is no private history to conflict with.
+    local = bool(os.listdir(parent))
+    name = 'nexus-29b50d6c'
+    if any(n.casefold() == name and n != name for n in os.listdir(root)):
+        raise PermissionError()
+    try:
+        storage = child(root, name, not local)
+    except FileNotFoundError:
+        if local:
+            return None
+        raise
+    if os.fstat(storage).st_mode & 0o077:
+        raise PermissionError()
+    fcntl.flock(storage, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    # Only an unacknowledged private session can be reopened. Names are
+    # generated IDs, never paths from the journal. XGR verifies owner, SCID,
+    # original cloud revisions and captured file digests before resuming.
+    token = None
+    for candidate in os.listdir(storage):
+        if len(candidate) != 32 or any(c not in '0123456789abcdef' for c in candidate):
+            raise PermissionError()
+        previous = child(storage, candidate, keep=False)
+        try:
+            if local:
+                # Account preparation can fail before XGR creates a journal.
+                # Only a lone empty view proves that no progress is hidden.
+                if os.listdir(previous) != ['view']:
+                    raise FileExistsError()
+                empty = child(previous, 'view', keep=False)
+                try:
+                    if os.listdir(empty):
+                        raise FileExistsError()
+                finally:
+                    os.close(empty)
+                continue
+            try:
+                marker = child(previous, 'pending', mode=os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, keep=False)
+            except FileNotFoundError:
+                continue  # Preparation never reached process creation.
+            with os.fdopen(marker, 'rb', buffering=0) as journal:
+                info = os.fstat(marker)
+                if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                    raise PermissionError()
+                if journal.read(5) == b'idle':
+                    continue
+                if token is not None or info.st_size != 128:
+                    raise PermissionError()
+                token = candidate
+        finally:
+            os.close(previous)
+    if local:
+        return None
+    alias = child(drive, 'NexusSaveSession', True)
+    if os.listdir(alias):
+        raise FileExistsError()
+    fresh = token is None
+    if fresh:
+        token = uuid.uuid4().hex
+        os.mkdir(token, 0o700, dir_fd=storage)
+    session = child(storage, token)
+    view = child(session, 'view', fresh)
+    bind(session, os.path.join(prefix, 'drive_c', 'NexusSaveSession'))
+    bind(view, path)
+    return options, descriptors, token, storage
+
+
+def run_save_package(session, exe, args):
+    from contextlib import ExitStack
+    env = session.env.copy()
+    env.pop('WINESERVERSOCKET', None)
+    if subprocess.call([g_proton.wineserver_bin, '-w'], env=env, timeout=15):
+        raise OSError()
+    with ExitStack() as stack:
+        mounts = save_mounts(stack, env['WINEPREFIX'])
+        if mounts is None:
+            print('nexus-files: existing local saves retained; cloud migration not attempted.', file=sys.stderr, flush=True)
+            print('xodus-savesync: cloud 0 downloaded 0 uploaded 0', file=sys.stderr, flush=True)
+            return None
+        cmd, fds, token, storage = mounts
+        env['NEXUS_SAVE_COMMAND'] = subprocess.list2cmdline([exe] + args)
+        env['NEXUS_SAVE_SESSION'] = token
+        cmd.extend(['--', g_proton.wine_bin, r'C:\windows\system32\rundll32.exe',
+                    r'C:\windows\system32\xgameruntime.dll,XodusLaunchSavePackage', token])
+        return subprocess.call(cmd, pass_fds=fds, env=env, stdout=session.log_file, stderr=session.log_file)
+
 
 if __name__ == "__main__":
     if "STEAM_COMPAT_DATA_PATH" not in os.environ:
