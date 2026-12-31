@@ -29,7 +29,8 @@ jobs:
           "$RUNNER_TEMP/actionlint" -shellcheck= -pyflakes= .github/workflows/nexus-source.yml .github/workflows/nexus-runtime.yml .github/workflows/nexus-runtime-arm64.yml
       - name: Select source-check mode
         id: mode
-        run: node nexus/ci/source-check-plan.mjs --detect-mode >> "$GITHUB_OUTPUT"
+        run: python3 -I .github/source_mode.py
+      - run: python3 -IB -m unittest discover -s .github -p test_source_mode.py
       - name: Install bounded source-test tools
         if: steps.mode.outputs.mode == 'full'
         timeout-minutes: 12
@@ -45,7 +46,11 @@ jobs:
           sudo apt-get -o Acquire::Retries=2 -o Acquire::https::Timeout=30 update
           sudo apt-get -o Acquire::Retries=2 -o Acquire::https::Timeout=30 install -y --no-install-recommends python3 make
       - run: node nexus/check-source.mjs
-      - name: Run selected source checks
+      - name: Run noncompiling contracts
+        if: steps.mode.outputs.mode == 'source-only'
+        run: node nexus/ci/source-check-plan.mjs --mode source-only
+      - name: Full source ${{ github.ref }} ${{ github.base_ref }} ${{ github.sha }}
+        if: steps.mode.outputs.mode == 'full'
         env:
           SOURCE_CHECK_MODE: ${{ steps.mode.outputs.mode }}
         run: node nexus/ci/source-check-plan.mjs --mode "$SOURCE_CHECK_MODE"
