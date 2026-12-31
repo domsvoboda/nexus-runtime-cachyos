@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Auditable test plan for the Nexus Proton source-check job.
-// Ordinary pushes and pull requests run the noncompiling plan, which omits the
-// reviewed native fixture files and reports them as not run and not passed.
-// The full plan, including every native fixture, is reachable only through an
-// explicit manual dispatch on main. Commit messages and pull request titles
-// never select a build mode.
+// CI passes --mode from .github/source_mode.py. The standalone --detect-mode
+// fallback below has no verified merge context and remains noncompiling except
+// on manual main dispatch. No mode is selected from commit or PR text.
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
@@ -54,8 +52,7 @@ export async function enumerateTestFiles(root=repository){
   return files;
 }
 
-// The full native plan is reachable only through an explicit manual dispatch on
-// main. Every other event fails closed to the noncompiling source-only plan.
+// Standalone detection only; not the release PR selector.
 export function resolveMode({eventName,ref}={}){
   return eventName==='workflow_dispatch'&&ref==='refs/heads/main'?'full':'source-only';
 }

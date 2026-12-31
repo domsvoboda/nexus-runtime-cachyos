@@ -258,12 +258,12 @@ test('source-only refuses unreviewed compiler invocations and reports omissions 
   }finally{await fs.rm(root,{recursive:true,force:true});}
 });
 
-test('the workflow defaults to noncompiling source-only checks and keeps the full plan manual-main only',async()=>{
+test('the workflow runs fast development contracts and binds full source to the tested merge',async()=>{
   const workflow=await workflowText();
   assert.deepEqual(MODES,['full','source-only']);
   assert.ok(workflow.includes("cancel-in-progress: ${{ startsWith(github.ref, 'refs/pull/') }}"));
   assert.ok(!workflow.includes('[skip ci]')&&!workflow.includes('[skip-ci]'),'no skip-ci bypass');
-  // Ordinary push/PR runs the noncompiling plan; the full plan is manual-main only.
+  // Only release pushes and PRs to the two integration branches run checks.
   const pushBlock=workflow.slice(workflow.indexOf('  push:'),workflow.indexOf('  pull_request:'));
   const prBlock=workflow.slice(workflow.indexOf('  pull_request:'),workflow.indexOf('permissions:'));
   assert.equal(pushBlock.trim(),'push:\n    branches: [main]');
@@ -272,7 +272,9 @@ test('the workflow defaults to noncompiling source-only checks and keeps the ful
   // interpolate any event field and must emit only the allowlisted mode output.
   assert.ok(!workflow.includes('${{ github.event'),'event payloads must not be interpolated');
   assert.ok(!/SOURCE_CHECK_(?:EVENT|COMMIT_MESSAGE|PULL_REQUEST_TITLE)/.test(workflow),'no event text in env');
-  assert.match(workflow,/node nexus\/ci\/source-check-plan\.mjs --detect-mode >> "\$GITHUB_OUTPUT"/);
+  assert.match(workflow,/python3 -I \.github\/source_mode\.py/);
+  assert.ok(workflow.includes("if: steps.mode.outputs.mode == 'source-only'\n        run: node nexus/ci/source-check-plan.mjs --mode source-only"));
+  assert.ok(workflow.includes("Full source ${{ github.ref }} ${{ github.base_ref }} ${{ github.sha }}\n        if: steps.mode.outputs.mode == 'full'"));
   assert.match(workflow,/id: mode/);
   assert.match(workflow,/if: steps\.mode\.outputs\.mode == 'full'/);
   assert.match(workflow,/if: steps\.mode\.outputs\.mode == 'source-only'/);
@@ -284,8 +286,8 @@ test('the workflow defaults to noncompiling source-only checks and keeps the ful
   assert.match(workflow,/git diff --check/);
   assert.match(workflow,/actionlint_1\.7\.12_linux_amd64\.tar\.gz/);
   assert.match(workflow,/actionlint" -shellcheck= -pyflakes= \.github\/workflows\/nexus-source\.yml/);
-  // The mode step is not branch-gated, so source-only holds on every trigger.
-  const modeStep=workflow.slice(workflow.indexOf('Select source-check mode'),workflow.indexOf('--detect-mode'));
+  // Every trigger must run the same selector.
+  const modeStep=workflow.slice(workflow.indexOf('Select source-check mode'),workflow.indexOf('source_mode.py'));
   assert.ok(!modeStep.includes('if:')&&!modeStep.includes('github.ref'),'mode selection must not be branch-gated');
   // No run body may interpolate expressions or pass through event text.
   const blocks=runBlocks(workflow);
