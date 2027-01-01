@@ -18,6 +18,17 @@ export async function moduleCapabilities(directory) {
   return [...value.features];
 }
 
+// Old Wine pins remain usable. Only advertise support if the packaged
+// XInput ordinal 108 provider has the opt-in on every target architecture.
+export async function xinputCapabilities(files, architectures) {
+  const marker = Buffer.from('NEXUS_XINPUT_STEAM_XBOX\0', 'utf16le');
+  for (const arch of architectures) {
+    const dll = await fs.readFile(path.join(files, `lib/wine/${arch}-windows/xinput1_4.dll`));
+    if (!dll.includes(marker)) return [];
+  }
+  return ['xinput-steam-xbox-v1'];
+}
+
 export async function assertCloudSaveLoaders(files) {
   // Prevent a new SDK pin alone from advertising a policy that older Wine
   // can bypass. Native validation separately exercises the real load order.

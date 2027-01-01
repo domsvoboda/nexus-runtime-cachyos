@@ -3,7 +3,22 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import {assertCloudSaveLoaders,cloudSaveDisable,moduleCapabilities} from './module-capabilities.mjs';
+import {assertCloudSaveLoaders,cloudSaveDisable,moduleCapabilities,xinputCapabilities} from './module-capabilities.mjs';
+test('XInput support requires matching Wine providers, not the broad Winebus switch', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'nexus-xinput-'));
+  try {
+    const arches = ['x86_64', 'i386'];
+    const marker = Buffer.from('NEXUS_XINPUT_STEAM_XBOX\0', 'utf16le');
+    for (const arch of arches) {
+      const directory = path.join(root, `lib/wine/${arch}-windows`);
+      await fs.mkdir(directory, {recursive:true});
+      await fs.writeFile(path.join(directory, 'xinput1_4.dll'), arch === 'i386' ? 'PROTON_SPOOF_STEAMINPUT_VIDPID' : marker);
+    }
+    assert.deepEqual(await xinputCapabilities(root, arches), []);
+    await fs.writeFile(path.join(root, 'lib/wine/i386-windows/xinput1_4.dll'), marker);
+    assert.deepEqual(await xinputCapabilities(root, arches), ['xinput-steam-xbox-v1']);
+  } finally { await fs.rm(root, {recursive:true,force:true}); }
+});
 test('offline identity is advertised only by the exact module manifest', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'nexus-module-cap-'));
   try {
