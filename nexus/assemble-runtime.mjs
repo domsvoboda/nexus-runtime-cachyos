@@ -96,12 +96,20 @@ metadata.features.push(...await xinputCapabilities(files, target.peArchitectures
 if(target.name!=='x86_64')Object.assign(metadata,{targetArchitecture:target.name,binDirectory:target.bin,defaultPrefix:target.prefix,auxiliaryToolchain:auxiliary.toolchain,componentsByArch:{[target.primaryPe+'-windows']:components}});
 metadata.requiresLauncherVersion=inputs.requiresLauncherVersion;
 metadata.componentsByArchitecture={};
+// R2 predates a roots capability in nexus-capabilities.json. Bind the
+// contract to the reviewed parser, not the Proton or backend version. A
+// changed parser must requalify before we advertise extended inputs.
+let extendedRoots = target.name === 'x86_64' && sha256(await fs.readFile(
+  path.join(wine,'dlls/xgameruntime/src/System/Package/Content.h')))
+  === '3f82cc07e9249a9ba98599687dbc61c05a0c249843d22ed8328292de17d92c5c';
 for(const arch of target.peArchitectures){
   const module=await fs.readFile(path.join(files,'lib/wine',arch+'-windows/xgameruntime.dll'));
+  extendedRoots &&= module.includes(Buffer.from('PublisherContentBaseProduct\0'));
   const marker=Buffer.alloc(32);marker.write('Wine builtin DLL');
   if(!module.subarray(64,96).equals(marker))throw Error('C++ module is not a Wine builtin: '+arch);
   metadata.componentsByArchitecture[arch]={'xgameruntime.dll':sha256(module)};
 }
+if(extendedRoots)metadata.features.push('xpackage-content-roots-v2');
 if(localBuild)Object.assign(metadata,{localBuild:true,diagnosticOnly:true,promotable:false});
 metadata.realGameTest=false;metadata.stableApproved=false;
 metadata.baseWineSha256=sha256(await fs.readFile(path.join(files,target.bin,'wine.nexus-original')));
