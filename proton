@@ -2123,7 +2123,27 @@ class Session:
 
         return app_config
 
+    @staticmethod
+    def filter_legacy_content_roots(env):
+        # Older launchers counted path bytes without reserving room for the
+        # layout filename. One such Z: path invalidates the entire R2 list.
+        # Only drop this known overflow; leave malformed lists for XGR.
+        value = env.get('XODUS_CONTENT_ROOTS')
+        if not value:
+            return
+        roots = value.split(';')
+        if len(roots) > 128 or not all(root.startswith(('Z:\\', 'z:\\')) for root in roots):
+            return
+        kept = [root for root in roots if len(root.encode('utf-16-le', 'surrogatepass')) <= 211 * 2]
+        if len(kept) != len(roots):
+            log('Skipping add-on roots exceeding the XGameRuntime layout path limit')
+            if kept:
+                env['XODUS_CONTENT_ROOTS'] = ';'.join(kept)
+            else:
+                del env['XODUS_CONTENT_ROOTS']
+
     def init_session(self, update_prefix_files):
+        self.filter_legacy_content_roots(self.env)
         self.env["WINEPREFIX"] = g_compatdata.prefix_dir
 
         #load environment overrides
